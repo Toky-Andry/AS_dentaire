@@ -1,0 +1,30 @@
+{
+  "name": "as-dentaire",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.13.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "start": "node server.mjs --desktop",
+    "dev": "node build.mjs && node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "demo": "node build.mjs && node demo.mjs",
+    "pretest": "node build.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
+
