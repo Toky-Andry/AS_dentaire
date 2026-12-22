@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom'
 import {Receipt,Plus,X,Printer,RefreshCw} from 'lucide-react'
 import {api} from './Access'
 import dental from '../dental.json'
+import {ClinicHeader,doctorName,defaultClinic,type Clinic} from './Clinic'
 
 type InvoiceLine={label:string,tooth:number|null,amount:number}
 type Payment={id:number,invoice:number,name:string,author:string,created:string,method:string,amount:number,balance:number}
@@ -15,9 +16,9 @@ const message=(e:unknown)=>e instanceof Error?e.message:'Erreur locale'
 const blank=()=>({label:'',tooth:'',amount:''})
 const teeth=[...dental.permanent.flat(),...dental.primary.flat()]
 
-export function ReceiptContent({payment:p,total}:{payment:Payment,total:number}){
+export function ReceiptContent({payment:p,total,clinic=defaultClinic}:{payment:Payment,total:number,clinic?:Clinic}){
   return <div className="voucher">
-    <strong>AS Dentaire</strong>
+    <ClinicHeader clinic={clinic}/>
     <h2 id="receipt-title">Reçu de paiement nº {p.id}</h2>
     <small>Facture nº {p.invoice} · {date(p.created)}</small>
     <p>Patient · <strong>{p.name}</strong></p>
@@ -26,10 +27,36 @@ export function ReceiptContent({payment:p,total}:{payment:Payment,total:number})
       <dt>Versements précédents</dt><dd>{money(total-p.balance-p.amount)}</dd>
       <dt>Versement reçu</dt><dd><strong>{money(p.amount)}</strong></dd>
       <dt>Mode de paiement</dt><dd>{p.method}</dd>
-      <dt>Solde après ce versement</dt><dd><strong>{money(p.balance)}</strong></dd>
+      <dt>Solde après ce versement</dt><dd><strong className={p.balance>0?'due':undefined}>{money(p.balance)}</strong></dd>
     </dl>
-    <p>Enregistré par {p.author}</p>
-    <small>Document de démonstration · Sans valeur comptable</small>
+    <div className="doc-footer">
+      <small>Document de démonstration · Sans valeur comptable</small>
+      <div className="doc-sign"><small>Le chirurgien-dentiste</small><strong>{doctorName(p.author)}</strong></div>
+    </div>
+  </div>
+}
+
+export function InvoiceContent({invoice:inv,clinic=defaultClinic}:{invoice:Invoice,clinic?:Clinic}){
+  return <div className="voucher">
+    <ClinicHeader clinic={clinic}/>
+    <h2 id="invoice-title">Facture nº {inv.id}</h2>
+    <small>{date(inv.created)} · {inv.author}</small>
+    <p>Patient · <strong>{inv.name}</strong></p>
+    <ul className="invoice-lines">{inv.lines.map((l,i)=><li key={i}>{l.label}{l.tooth?' · Dent '+l.tooth:''} · {money(l.amount,inv.currency)}</li>)}</ul>
+    <dl>
+      <dt>Total de la facture</dt><dd>{money(inv.total,inv.currency)}</dd>
+      <dt>Déjà reçu</dt><dd>{money(inv.paid,inv.currency)}</dd>
+      <dt>Reste à payer</dt><dd><strong className={inv.balance>0?'due':undefined}>{money(inv.balance,inv.currency)}</strong></dd>
+    </dl>
+    {inv.payments.length>0&&<>
+      <p>Versements</p>
+      <ul className="invoice-lines">{inv.payments.map(p=><li key={p.id}>{date(p.created)} · {p.method} · {p.author} · {money(p.amount,inv.currency)}</li>)}</ul>
+    </>}
+    {inv.currency==='EUR'&&<small>Archive en euros · Lecture seule</small>}
+    <div className="doc-footer">
+      <small>Document de démonstration · Sans valeur comptable</small>
+      <div className="doc-sign"><small>Le chirurgien-dentiste</small><strong>{doctorName(inv.author)}</strong></div>
+    </div>
   </div>
 }
 
@@ -60,23 +87,27 @@ export function PaymentFields({due,amount,setAmount,creating}:PaymentFieldsProps
     <div id="balance-info" aria-live="polite">
       {!valid?<span className="paymentError">{paid>due?'Le montant payé dépasse le total à régler.':'Saisis un montant positif en Ariary entiers.'}</span>:
         <><small>{paid===0?(creating?'Laisse le montant vide pour payer plus tard.':'Saisis le montant reçu.'):remaining===0?'Paiement intégral':'Paiement partiel'}</small>
-          <strong>Reste à payer <b>{money(remaining)}</b></strong></>}
+          <strong>Reste à payer <b className={remaining>0?'due':undefined}>{money(remaining)}</b></strong></>}
     </div>
   </div>
 }
 
-export function Billing({patients}:{patients:{id:number,name:string}[]}){
+export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,name:string}[],clinic?:Clinic}){
   const [list,setList]=useState<Invoice[]>()
   const [error,fail]=useState('')
   const [busy,lock]=useState(false)
-  const [mode,setMode]=useState<'create'|'pay'|'receipt'>()
+  const [mode,setMode]=useState<'create'|'pay'|'receipt'|'invoice'>()
   const [current,choose]=useState<Invoice>()
   const [receipt,preview]=useState<Payment>()
   const [amount,setAmount]=useState('')
   const [lines,setLines]=useState([blank()])
+  const [patient,setPatient]=useState('')
+  const [actsNote,setActsNote]=useState('')
+  const [loadingActs,setLoadingActs]=useState(false)
   const [query,search]=useState('')
   const [pending,filter]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
+  const actsRequest=useRef(0)
   const total=lines.reduce((sum,l)=>sum+Number(l.amount),0)
   const due=mode==='create'?total:current?.balance??0
   const invalid=due<=0||Number(amount)>due||Number(amount)<0||!Number.isSafeInteger(Number(amount))
@@ -94,6 +125,26 @@ export function Billing({patients}:{patients:{id:number,name:string}[]}){
   }
   function change(index:number,key:keyof ReturnType<typeof blank>,value:string){
     setLines(rows=>rows.map((row,i)=>index===i?{...row,[key]:value}:row))
+  }
+  async function choosePatient(value:string){
+    const request=++actsRequest.current
+    setPatient(value);fail('');setActsNote('');setLines([blank()])
+    if(!value){setLoadingActs(false);return}
+    setLoadingActs(true)
+    try{
+      const acts:{label:string,tooth:number|null}[]=await api('acts?patient='+value)
+      if(request!==actsRequest.current) return
+      setLines(acts.length?acts.map(a=>({label:a.label,tooth:a.tooth?String(a.tooth):'',amount:''})):[blank()])
+      setActsNote(acts.length?'Actes repris du dossier du patient. Saisis les montants.':'Aucun acte enregistré dans le dossier. Saisis l’acte et le montant.')
+    }catch(e){
+      if(request===actsRequest.current) setActsNote(message(e))
+    }finally{
+      if(request===actsRequest.current) setLoadingActs(false)
+    }
+  }
+  function openCreate(){
+    actsRequest.current++
+    fail('');setPatient('');setActsNote('');setLoadingActs(false);setAmount('');setLines([blank()]);setMode('create')
   }
   function showPayment(invoice:Invoice,payment?:Payment){
     fail('');choose(invoice);preview(payment);setAmount('')
@@ -126,7 +177,7 @@ export function Billing({patients}:{patients:{id:number,name:string}[]}){
     <article className="billing">
       <div className="line"><h2>Factures</h2>
         <button aria-label="Actualiser les factures" disabled={busy} onClick={()=>void refresh()}><RefreshCw/></button>
-        <button className="primary" disabled={!patients.length||!list} onClick={()=>{fail('');setAmount('');setLines([blank()]);setMode('create')}}><Plus/>Nouvelle facture</button>
+        <button className="primary" disabled={!patients.length||!list} onClick={openCreate}><Plus/>Nouvelle facture</button>
       </div>
       <div className="billFilters"><input type="search" aria-label="Rechercher une facture" placeholder="Patient ou numéro de facture" value={query} onChange={e=>search(e.target.value)}/>
         <label><input type="checkbox" checked={pending} onChange={e=>filter(e.target.checked)}/>Soldes en Ariary à régler</label></div>
@@ -137,6 +188,7 @@ export function Billing({patients}:{patients:{id:number,name:string}[]}){
         <div className="line"><div className="grow"><strong>{inv.name}</strong>
           <small>Facture nº {inv.id} · {date(inv.created)} · {inv.author}</small></div>
           <span className={'chip '+(inv.balance===0?'paid':'')}>{inv.status}</span>
+          <button className="outline" onClick={()=>{fail('');choose(inv);setMode('invoice')}}><Printer/>Imprimer</button>
           {inv.currency==='MGA'&&inv.balance>0&&<button className="outline" onClick={()=>showPayment(inv)}>Ajouter un versement</button>}
         </div>
         <ul className="invoice-lines">{inv.lines.map((l,i)=><li key={i}>{l.label} {l.tooth?'· Dent '+l.tooth:''} · {money(l.amount,inv.currency)}</li>)}</ul>
@@ -148,17 +200,20 @@ export function Billing({patients}:{patients:{id:number,name:string}[]}){
         </div>)}
       </section>)}
     </article>
-    {mode&&createPortal(<dialog key={mode} ref={dialog} className={'record '+(mode==='receipt'?'print-sheet':'billDialog')}
-      aria-labelledby={mode==='receipt'?'receipt-title':'bill-title'} onCancel={e=>{e.preventDefault();close()}}>
-      {mode==='receipt'&&receipt&&current?<><ReceiptContent payment={receipt} total={current.total}/>
+    {mode&&createPortal(<dialog key={mode} ref={dialog} className={'record '+(mode==='create'||mode==='pay'?'billDialog':'print-sheet')}
+      aria-labelledby={mode==='invoice'?'invoice-title':mode==='receipt'?'receipt-title':'bill-title'} onCancel={e=>{e.preventDefault();close()}}>
+      {mode==='invoice'&&current?<><InvoiceContent invoice={current} clinic={clinic}/>
+        <div className="actions no-print"><button onClick={close}>Fermer</button><button className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
+      </>:mode==='receipt'&&receipt&&current?<><ReceiptContent payment={receipt} total={current.total} clinic={clinic}/>
         <div className="actions no-print"><button onClick={close}>Fermer</button><button className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
       </>:<>
         <div className="line"><Receipt/><h2 id="bill-title">{mode==='create'?'Nouvelle facture':'Enregistrer un versement'}</h2>
           <button aria-label="Fermer" disabled={busy} onClick={close}><X/></button></div>
         <form onSubmit={submit}>
           {mode==='create'?<>
-            <label>Patient<select name="patient" required defaultValue=""><option value="">Choisir un patient</option>
+            <label>Patient<select name="patient" required value={patient} onChange={e=>void choosePatient(e.target.value)}><option value="">Choisir un patient</option>
               {patients.map(p=><option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}</select></label>
+            {loadingActs?<small className="actsNote">Chargement des actes du dossier…</small>:actsNote&&<small className="actsNote">{actsNote}</small>}
             {lines.map((l,i)=><div key={i} className="invoice-line">
               <label>Acte<input value={l.label} maxLength={100} required onChange={e=>change(i,'label',e.target.value)}/></label>
               <label>Dent<select value={l.tooth} onChange={e=>change(i,'tooth',e.target.value)}><option value="">Aucune</option>

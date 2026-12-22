@@ -156,12 +156,18 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .invoice-line label,.rx-line label{font-size:13px}
 .invoice-line button,.rx-line button{padding:9px}
 .total{margin-left:auto;text-align:right}
-.rx-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 110px 44px;gap:8px;align-items:end}
+.rx-line{display:grid;grid-template-columns:minmax(0,1.2fr) 150px minmax(0,1.2fr) 130px 40px;gap:8px;align-items:end}
+.rx-line .choice label{font-size:13px;margin-bottom:6px}
+.rx-line .choice>button{padding:8px}
 .rx-item ol{padding-left:20px;color:#385161;font-size:14px;display:grid;gap:6px;margin:8px 0;overflow-wrap:anywhere}
+.rx-item .actions{justify-content:flex-start;margin-top:8px}
+.outline.danger{color:#a32e29}
+.outline.danger:hover{background:#fff1eb}
 .print-sheet{width:min(640px,95vw)}
 .print-sheet ol{padding-left:22px;display:grid;gap:12px;color:#385161;line-height:1.5}
 .print-sheet li b{color:#193449;font-size:16px}
 @media(max-width:620px){.invoice-line,.rx-line{grid-template-columns:1fr 1fr}.invoice-line button,.rx-line button{grid-column:span 2}}
+@media(max-width:900px){.rx-line{grid-template-columns:1fr 1fr}}
 @media print{
   body> :not(dialog.print-sheet){display:none!important}
   dialog.print-sheet{display:block;position:static;width:100%;max-height:none;overflow:visible;border:0;box-shadow:none;padding:0;background:white;color:#000}
@@ -202,10 +208,11 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .tooth-detail .line label{min-width:min(100%,180px)}
 .tooth-detail .line label:last-child{flex-grow:2}
 .record .actions{flex-wrap:wrap}
-.billing .line,.billFilters,.balance,.payment{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.billing .line,.billFilters,.record-filters,.balance,.payment{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .billing .line .grow{min-width:140px}
-.billFilters{margin:18px 0;border:1px solid var(--line);border-radius:10px;padding:4px 14px}
-.billFilters input[type=search]{min-width:170px}
+.billFilters,.record-filters{margin:18px 0;border:1px solid var(--line);border-radius:10px;padding:4px 14px}
+.record-filters label{flex:1;min-width:200px}
+.billFilters input[type=search],.record-filters input[type=search]{min-width:170px}
 .billFilters label{display:flex;align-items:center;flex:none;font-size:13px;color:var(--muted)}
 .billFilters input[type=checkbox]{width:auto;accent-color:var(--teal)}
 .invoice-lines li,.voucher{overflow-wrap:anywhere}
@@ -213,13 +220,26 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .balance strong{margin-left:auto;color:var(--teal)}
 .payment{font-size:14px;padding-top:8px}
 .payment small{margin-right:auto}
-.voucher h2{margin:18px 0 5px;font-size:23px}
-.voucher dl{display:grid;grid-template-columns:1fr auto;gap:14px;border-block:1px solid var(--line);padding:20px 0}
+.voucher{margin-bottom:24px;color:#193449;font-size:15px}
+.voucher h2{margin:20px 0 4px;font-size:24px;letter-spacing:-.3px}
+.voucher h2::after{content:"";display:block;width:44px;height:3px;border-radius:2px;background:#0a7a6f;margin-top:9px}
+.voucher>small,.voucher p>small{color:#5a7284}
+.voucher>p{margin:12px 0}
+.voucher dl{display:grid;grid-template-columns:1fr auto;gap:13px;border-block:1px solid var(--line);padding:18px 0;margin:16px 0}
 .voucher dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-.voucher{margin-bottom:24px}
+.voucher .invoice-lines{margin:12px 0 16px;font-size:14px}
+.due{color:#c62828}
+.doc-footer{display:flex;justify-content:space-between;align-items:end;gap:18px;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.doc-footer>small,.doc-footer>p{max-width:55%;margin:0;color:#5a7284;font-size:12px}
+.doc-sign{display:grid;gap:2px;text-align:right;min-width:150px;margin-left:auto}
+.doc-sign small{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#5a7284;font-weight:600}
+.doc-sign strong{font-size:17px}
+@media(max-width:620px){.doc-footer{flex-wrap:wrap}.doc-footer>small,.doc-footer>p{max-width:100%}}
 @media print{
   dialog.print-sheet:has(.voucher){inset:auto;position:static;width:100%;max-width:none;margin:0;padding:8mm}
-  .voucher,.voucher small,.voucher p{color:black}
+  .voucher,.voucher small,.voucher p,.clinic-header span,.doc-sign small{color:black}
+  .voucher dl,.doc-footer{border-color:#b8c4cc}
+  .clinic-logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 .billDialog .total{font-weight:500;font-size:14px}
 .billDialog .total b,#balance-info b{font-size:18px;margin-left:8px;font-variant-numeric:tabular-nums}
@@ -235,3 +255,79 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 #balance-info strong{color:#065e54;margin-left:auto;font-size:14px}
 .paymentError{color:#a32e29;font-size:14px}
 @media(max-width:620px){.settlementInputs{grid-template-columns:1fr}.settlement{padding:12px}.billDialog .total{width:100%}}
+aside{overflow-y:auto}
+.finance .line{flex-wrap:wrap;gap:10px}
+.finance .line .primary{padding:10px 14px}
+.finance .cap{flex:0 0 auto;min-width:120px;text-align:center}
+.finance>.line>.primary{margin-left:auto}
+.finance .period{margin:20px 0 12px}
+.cashTotals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:14px}
+.cashTotals b{display:block;font-size:clamp(18px,1.7vw,28px);margin-top:7px;letter-spacing:-.5px;overflow-wrap:anywhere}
+.cashTotals article:last-child{background:#075f5e;color:white}
+.cashTotals article:last-child small{color:#ddf5ee}
+.keyIn:before,.keyOut:before{content:"";display:inline-block;width:10px;height:10px;background:#08796e;border-radius:3px;margin-right:5px}
+.keyOut:before{background:#ce773a}
+.chartScroll{overflow-x:auto;margin:18px 0 10px}
+.cashChart{display:flex;min-width:680px;padding:5px 3px}
+.cashChart button{flex:1;flex-direction:column;padding:4px 2px;border-radius:6px;font-size:11px;gap:6px;color:#536f7c}
+.cashChart button[aria-pressed=true]{background:#dbf2ed;color:#05544c;box-shadow:0 0 0 1px #08796e}
+.cashChart svg{width:100%;height:125px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0 30px,#cad7de55 30px 31px)}
+.finance .income{color:#076e62}
+.finance .expense{color:#a84c23}
+.finance .row:first-of-type{margin-top:12px}
+.stock .line,.stockLot{flex-wrap:wrap}
+.stockTabs{margin-bottom:20px}
+.stockTabs button[aria-pressed=true],.stockFilters button[aria-pressed=true]{background:#e0f4ef;color:#075f5e;box-shadow:inset 0 0 0 1px #80c5bc}
+.stockTabs .primary{margin-left:auto;padding:11px 15px}
+.stockFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:10px;margin-bottom:18px}
+.stockFilters button{flex-direction:column;align-items:start;padding:14px;text-align:left;border:1px solid var(--line);gap:5px}
+.stockFilters b{font-size:24px}
+.stockFilters small{font-weight:500}
+.stockItem{padding:18px 0;border-bottom:1px solid var(--line);margin-bottom:6px}
+.stockItem .grow{min-width:130px}
+.stockItem small{margin-top:4px}
+.stockLot{display:flex;align-items:center;gap:14px;background:#f5f8fa;border-radius:10px;font-size:13px;margin-top:10px;padding:10px 14px}
+.stockLot button{font-size:13px;padding:8px}
+.stockWarning,.stock .expense{color:#9c4b20}
+.stock .income{color:var(--teal)}
+.stock .row span{overflow-wrap:anywhere;max-width:100%}
+.stock article>small{margin-top:16px}
+@media(max-width:620px){.stockTabs .primary{margin-left:0}.stockLot{gap:8px}.stockTabs{gap:6px}}
+.choice{position:relative;min-width:0}
+.choice label{margin-bottom:8px}
+.choice input{padding-right:46px}
+.choice>button{position:absolute;right:3px;bottom:3px;padding:7px;background:transparent;color:var(--teal)}
+.choice>button[aria-expanded=true] svg{transform:rotate(180deg)}
+.choice [role=listbox]{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:5;padding:5px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px #19344922;max-height:min(174px,32vh);overflow:auto;overscroll-behavior:contain}
+.choice [role=option],.choice [role=listbox] small{padding:9px 10px;font-size:14px}
+.choice [role=option]{display:flex;justify-content:space-between;cursor:pointer;border-radius:6px}
+.choice [role=option]:hover,.choice [role=option][aria-selected=true]{background:#e4f5f1;color:#075f5e}
+.choice [role=option] svg{width:16px;height:16px}
+.choice:has(input[name=unit]) [role=listbox]{top:auto;bottom:calc(100% - 20px)}
+.clinic-header{display:flex;align-items:center;gap:14px;border-bottom:2px solid #0a7a6f;padding-bottom:14px;margin-bottom:2px}
+.clinic-header>div{min-width:0}
+.clinic-logo{width:52px;height:52px;padding:9px;background:#0a7a6f;color:white;border-radius:15px;flex:none}
+.clinic-header strong{display:block;font-size:22px;line-height:1.2;color:#193449}
+.clinic-header span{display:block;white-space:pre-line;font-size:13px;color:#4c6576;margin-top:3px}
+.clinicSettings .clinic-header strong,.clinicSettings .clinic-header span{color:inherit}
+.clinicSettings textarea{resize:vertical}
+.renameAccount{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.renameAccount label{flex:1;min-width:140px;margin:0}
+.clinical strong{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#0a6b62}
+.clinical p{margin:4px 0 0;font-size:14px;color:#193449;line-height:1.45}
+.recordEmpty{background:#f8fafb;border:1px dashed #cfdde4;border-radius:10px;padding:14px;text-align:center}
+.record section.consult-card{background:white;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px;box-shadow:0 2px 6px #123a5508}
+.consult-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:7px}
+.consult-head small{margin:0}
+.consult-date{background:#e4f5f1;color:#06685e;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px}
+.consult-card .consult-notes{color:#193449;margin:6px 0}
+.consult-plan{background:#f4f9f9;border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:8px 12px;margin:10px 0 4px}
+.consult-plan small{font-size:11px;text-transform:uppercase;letter-spacing:.6px;font-weight:700;color:#4c6576}
+.consult-plan p{margin:2px 0 0;color:#193449}
+.tooth-tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.tooth-tags .chip{padding:3px 10px}
+.consult-card details{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+.record form.consult-form,.record form.rx-form{background:#f8fbfc;border:1px solid var(--line);border-radius:12px;padding:16px}
+.record section.rx-item{background:#f8fbfc;border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-top:12px}
+.rx-item .actions{margin-top:6px}
+small.actsNote{margin-top:-10px;color:#4a6576}

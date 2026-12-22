@@ -1,4 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
+import {createBackups} from './backups.mjs'
+import { inventory } from './inventory.mjs'
 import { accounts } from './auth.mjs'
 import dental from '../dental.json' with {type:'json'}
 
@@ -17,7 +19,7 @@ function date(value) {
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value), 'Date invalide')
   return value
 }
-export function openStore(file) {
+export function openStore(file,backupRoot) {
   const db = new DatabaseSync(file)
   db.exec(`
     PRAGMA foreign_keys=ON;
@@ -34,7 +36,8 @@ export function openStore(file) {
     CREATE INDEX IF NOT EXISTS schedule ON visits(day,start);
     CREATE TABLE IF NOT EXISTS accounts (
       id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, role TEXT NOT NULL,
-      salt BLOB NOT NULL, digest BLOB NOT NULL, active INTEGER NOT NULL DEFAULT 1
+      salt BLOB NOT NULL, digest BLOB NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+      name TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS consultations (
       id INTEGER PRIMARY KEY, patient INTEGER NOT NULL REFERENCES patients(id),
@@ -73,6 +76,17 @@ export function openStore(file) {
       author TEXT NOT NULL, created TEXT NOT NULL, name TEXT NOT NULL,
       balance INTEGER NOT NULL CHECK(balance>=0), UNIQUE(invoice,balance)
     );
+    CREATE INDEX IF NOT EXISTS payment_dates ON payments(created);
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY, day TEXT NOT NULL, category TEXT NOT NULL,
+      label TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0),
+      author TEXT NOT NULL, created TEXT NOT NULL, cancelled TEXT, cancelledBy TEXT
+    );
+    CREATE INDEX IF NOT EXISTS expense_dates ON expenses(day);
+    CREATE TABLE IF NOT EXISTS clinic (
+      id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL,
+      address TEXT NOT NULL, phone TEXT NOT NULL
+    );
   `)
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE')
@@ -94,6 +108,24 @@ export function openStore(file) {
     for(const {consultation,...change} of changes) grouped.get(consultation).push(change)
     return entries.map(entry=>({...entry,teeth:grouped.get(entry.id)}))
   }
+  function acts(patient){
+    check(patientExists(patient),'Patient introuvable')
+    const entries=db.prepare('SELECT plan FROM consultations WHERE patient=? ORDER BY id DESC').all(patient)
+    const teeth=db.prepare(`SELECT t.tooth,t.care FROM tooth_events t
+      JOIN consultations c ON c.id=t.consultation WHERE c.patient=? ORDER BY c.id DESC,t.tooth`).all(patient)
+    const seen=new Set(), list=[]
+    for(const {tooth,care} of teeth){
+      const label=(care??'').trim().slice(0,100)
+      const key=tooth+'|'+label.toLowerCase()
+      if(!label||seen.has(key)) continue
+      seen.add(key)
+      list.push({label,tooth})
+      if(list.length>=30) return list
+    }
+    if(list.length) return list
+    const plan=entries.map(e=>(e.plan??'').trim()).find(p=>p)
+    return plan?[{label:plan.slice(0,100),tooth:null}]:[]
+  }
   function patientExists(patient){
     return Number.isSafeInteger(patient)&&!!db.prepare('SELECT id FROM patients WHERE id=?').get(patient)
   }
@@ -101,7 +133,15 @@ export function openStore(file) {
     if(!db.prepare('PRAGMA table_info(invoices)').all().some(col=>col.name==='currency')){
       db.exec("ALTER TABLE invoices ADD COLUMN currency TEXT NOT NULL DEFAULT 'EUR'")
     }
-    db.exec('PRAGMA user_version=6')
+    if(!db.prepare('PRAGMA table_info(prescription_lines)').all().some(col=>col.name==='presentation')){
+      db.exec("ALTER TABLE prescription_lines ADD COLUMN presentation TEXT NOT NULL DEFAULT ''")
+    }
+    if(!db.prepare('PRAGMA table_info(accounts)').all().some(col=>col.name==='name')){
+      db.exec("ALTER TABLE accounts ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+    }
+    db.exec("UPDATE accounts SET role='Dentiste' WHERE role='Administrateur'")
+    db.exec("UPDATE accounts SET role='Assistant' WHERE role='Accueil'")
+    db.exec('PRAGMA user_version=12')
   })
   function insertPayment({id,amount,method,expectedBalance},author){
     check(Number.isSafeInteger(id)&&Number.isSafeInteger(amount)&&amount>0,'Montant invalide')
@@ -115,7 +155,7 @@ export function openStore(file) {
     check(amount<=invoice.remaining,'Le versement dépasse le solde restant.')
     const balance=invoice.remaining-amount
     const result=db.prepare(`INSERT INTO payments(invoice,amount,method,author,created,name,balance)
-        VALUES(?,?,?,?,?,?,?)`).run(id,amount,method,field(author,40),new Date().toISOString(),invoice.name,balance)
+        VALUES(?,?,?,?,?,?,?)`).run(id,amount,method,field(author,80),new Date().toISOString(),invoice.name,balance)
     db.prepare('UPDATE invoices SET status=? WHERE id=?').run(balance?'Partielle':'Payée',id)
     return db.prepare('SELECT * FROM payments WHERE id=?').get(result.lastInsertRowid)
   }
@@ -140,7 +180,7 @@ export function openStore(file) {
   function prescriptionList(patient){
     check(patientExists(patient),'Patient introuvable')
     const rows=db.prepare('SELECT * FROM prescriptions WHERE patient=? ORDER BY id DESC').all(patient)
-    const lines=db.prepare(`SELECT l.prescription,l.drug,l.dosage,l.duration FROM prescription_lines l
+    const lines=db.prepare(`SELECT l.prescription,l.drug,l.presentation,l.dosage,l.duration FROM prescription_lines l
       JOIN prescriptions p ON p.id=l.prescription WHERE p.patient=? ORDER BY l.prescription,l.position`).all(patient)
     const grouped=new Map(rows.map(r=>[r.id,[]]))
     for(const {prescription,...line} of lines) grouped.get(prescription).push(line)
@@ -148,6 +188,7 @@ export function openStore(file) {
   }
   return {
     record,
+    acts,
     consult({patient,previous,allergies,history,notes,plan,teeth=[]},author){
       check(Array.isArray(teeth)&&teeth.length<=validTeeth.size,'Odontogramme invalide')
       const seen=new Set()
@@ -161,7 +202,7 @@ export function openStore(file) {
         const latest=db.prepare('SELECT id FROM consultations WHERE patient=? ORDER BY id DESC LIMIT 1').get(patient)
         check((latest?.id??0)===previous,'Le dossier a changé. Copie tes notes puis rouvre le dossier.')
         const result=db.prepare('INSERT INTO consultations(patient,author,created,allergies,history,notes,plan) VALUES(?,?,?,?,?,?,?)')
-          .run(patient,field(author,40),new Date().toISOString(),field(allergies,500,0),field(history,1500,0),field(notes,3000),field(plan,1500,0))
+          .run(patient,field(author,80),new Date().toISOString(),field(allergies,500,0),field(history,1500,0),field(notes,3000),field(plan,1500,0))
         const insert=db.prepare('INSERT INTO tooth_events(consultation,tooth,state,care) VALUES(?,?,?,?)')
         for(const {tooth,state,care} of teeth) insert.run(result.lastInsertRowid,tooth,state,field(care,300,0))
         return record(patient)
@@ -181,7 +222,7 @@ export function openStore(file) {
       check(clean.some(line=>line.amount>0),'Le total doit être positif.')
       return transaction(()=>{
         const result=db.prepare("INSERT INTO invoices(patient,author,created,currency) VALUES(?,?,?,'MGA')")
-          .run(patient,field(author,40),new Date().toISOString())
+          .run(patient,field(author,80),new Date().toISOString())
         const insert=db.prepare('INSERT INTO invoice_lines(invoice,position,label,tooth,amount) VALUES(?,?,?,?,?)')
         clean.forEach((line,i)=>insert.run(result.lastInsertRowid,i,line.label,line.tooth,line.amount))
         if(initialPayment!==undefined){
@@ -204,17 +245,80 @@ export function openStore(file) {
       check(Array.isArray(lines)&&lines.length>=1&&lines.length<=10,'Ordonnance invalide')
       const clean=lines.map(line=>{
         check(typeof line==='object'&&line!==null,'Ligne invalide')
-        return {drug:field(line.drug,120),dosage:field(line.dosage,120),duration:field(line.duration,60)}
+        return {drug:field(line.drug,120),presentation:field(line.presentation??'',60,0),dosage:field(line.dosage,120),duration:field(line.duration,60)}
       })
       return transaction(()=>{
         const result=db.prepare('INSERT INTO prescriptions(patient,author,created) VALUES(?,?,?)')
-          .run(patient,field(author,40),new Date().toISOString())
-        const insert=db.prepare('INSERT INTO prescription_lines(prescription,position,drug,dosage,duration) VALUES(?,?,?,?,?)')
-        clean.forEach((line,i)=>insert.run(result.lastInsertRowid,i,line.drug,line.dosage,line.duration))
+          .run(patient,field(author,80),new Date().toISOString())
+        const insert=db.prepare('INSERT INTO prescription_lines(prescription,position,drug,presentation,dosage,duration) VALUES(?,?,?,?,?,?)')
+        clean.forEach((line,i)=>insert.run(result.lastInsertRowid,i,line.drug,line.presentation,line.dosage,line.duration))
         return prescriptionList(patient)
       })
     },
+    prescriptionDelete({id,patient}){
+      check(patientExists(patient),'Patient introuvable')
+      check(Number.isSafeInteger(id)&&db.prepare('SELECT id FROM prescriptions WHERE id=? AND patient=?').get(id,patient),'Ordonnance introuvable')
+      return transaction(()=>{
+        db.prepare('DELETE FROM prescription_lines WHERE prescription=?').run(id)
+        db.prepare('DELETE FROM prescriptions WHERE id=? AND patient=?').run(id,patient)
+        return prescriptionList(patient)
+      })
+    },
+    stock: inventory(db,{transaction,check,field,date}),
+    backups: backupRoot?createBackups(db,backupRoot):null,
     accounts: accounts(db),
+    finance(month){
+      check(typeof month==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month),'Mois invalide')
+      const start=month+'-01'
+      // Dates des paiements en UTC, journée du cabinet à Madagascar (UTC+3).
+      const entries=db.prepare(`
+        SELECT p.id, date(p.created,'+3 hours') AS day, 'income' AS kind,
+          'Facture nº ' || p.invoice AS label, p.method AS category, p.amount,
+          p.author, p.created, NULL AS cancelled, NULL AS cancelledBy
+        FROM payments p JOIN invoices i ON i.id=p.invoice
+        WHERE i.currency='MGA'
+          AND p.created>=strftime('%Y-%m-%dT%H:%M:%fZ',?1,'-3 hours')
+          AND p.created<strftime('%Y-%m-%dT%H:%M:%fZ',?1,'+1 month','-3 hours')
+        UNION ALL
+        SELECT id,day,'expense',label,category,amount,author,created,cancelled,cancelledBy
+        FROM expenses WHERE day>=?1 AND day<date(?1,'+1 month')
+        ORDER BY day DESC,created DESC,id DESC
+      `).all({'?1':start})
+      return {month,entries}
+    },
+    expense({day,amount,label,category},author){
+      date(day)
+      const now=new Date()
+      check(day<=new Date(now.getTime()+10800000).toISOString().slice(0,10),'La date ne peut pas être future.')
+      check(Number.isSafeInteger(amount)&&amount>0&&amount<=1000000000,'Montant invalide.')
+      check(['Fournitures','Laboratoire','Loyer','Personnel','Entretien','Autre'].includes(category),'Catégorie invalide.')
+      const result=db.prepare('INSERT INTO expenses(day,amount,label,category,author,created) VALUES(?,?,?,?,?,?)')
+        .run(day,amount,field(label,120),category,field(author,80),now.toISOString())
+      return {id:result.lastInsertRowid}
+    },
+    cancelExpense({id},author){
+      check(Number.isSafeInteger(id),'Identifiant invalide.')
+      check(db.prepare('UPDATE expenses SET cancelled=?,cancelledBy=? WHERE id=? AND cancelled IS NULL')
+        .run(new Date().toISOString(),field(author,80),id).changes,'Dépense introuvable ou déjà annulée.')
+      return {id}
+    },
+    clinic(){
+      return db.prepare('SELECT name,address,phone FROM clinic WHERE id=1').get() ?? {name:'AS Dentaire',address:'',phone:''}
+    },
+    saveClinic(data){
+      check(data&&typeof data==='object','Données invalides')
+      const clean=(value,max,min,message)=>{
+        check(typeof value==='string'&&value.trim().length>=min&&value.trim().length<=max,message)
+        return value.trim()
+      }
+      const name=clean(data.name,100,2,'Nom du cabinet invalide')
+      const address=clean(data.address??'',300,0,'Adresse trop longue')
+      const phone=clean(data.phone??'',30,0,'Téléphone invalide')
+      check(!phone || (/^\+?[\d ()-]+$/.test(phone) && phone.replace(/\D/g,'').length >= 6),'Téléphone invalide')
+      db.prepare(`INSERT INTO clinic(id,name,address,phone) VALUES(1,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,address=excluded.address,phone=excluded.phone`).run(name,address,phone)
+      return {name,address,phone}
+    },
     close: () => db.close(),
     state(day) {
       const patients = db.prepare('SELECT * FROM patients ORDER BY name COLLATE NOCASE').all()

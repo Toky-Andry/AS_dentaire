@@ -3,7 +3,7 @@ import {promisify} from 'node:util'
 
 const derive=promisify(argon2)
 const hash=(message,nonce)=>derive('argon2id',{message,nonce,parallelism:1,tagLength:32,memory:32768,passes:3})
-const columns='id,login,role,active'
+const columns='id,login,role,active,name'
 const minutes=60_000
 
 export class AccessError extends Error {
@@ -23,12 +23,14 @@ export function accounts(db){
   const byId=id=>db.prepare('SELECT '+columns+' FROM accounts WHERE id=? AND active=1').get(id)
   async function create(data,setup=false){
     const login=credentials(data)
-    const role=setup?'Administrateur':data.role
-    requireAccess(setup||['Dentiste','Accueil'].includes(role),400,'Rôle invalide.')
+    const role=setup?'Dentiste':data.role
+    requireAccess(setup||['Dentiste','Assistant'].includes(role),400,'Rôle invalide.')
+    const name=typeof data.name==='string'?data.name.trim():''
+    requireAccess(name.length<=80,400,'Nom affiché trop long (80 caractères maximum).')
     const salt=randomBytes(16)
     const digest=await hash(data.password,salt)
-    const result=db.prepare(`INSERT OR IGNORE INTO accounts(login,role,salt,digest)
-      SELECT ?,?,?,? WHERE ?=0 OR NOT EXISTS(SELECT 1 FROM accounts)`).run(login,role,salt,digest,Number(setup))
+    const result=db.prepare(`INSERT OR IGNORE INTO accounts(login,role,salt,digest,name)
+      SELECT ?,?,?,?,? WHERE ?=0 OR NOT EXISTS(SELECT 1 FROM accounts)`).run(login,role,salt,digest,name,Number(setup))
     requireAccess(result.changes,409,setup?'Le cabinet est déjà configuré. Actualise la page.':'Identifiant déjà utilisé.')
     return byId(result.lastInsertRowid)
   }
@@ -45,8 +47,14 @@ export function accounts(db){
     list:()=>db.prepare('SELECT '+columns+' FROM accounts ORDER BY id').all(),
     toggle({id,active}){
       requireAccess(Number.isSafeInteger(id)&&typeof active==='boolean',400,'Compte invalide.')
-      const result=db.prepare("UPDATE accounts SET active=? WHERE id=? AND role!='Administrateur'").run(Number(active),id)
+      const result=db.prepare('UPDATE accounts SET active=? WHERE id=? AND id<>1').run(Number(active),id)
       requireAccess(result.changes,400,'Compte introuvable ou protégé.')
+    },
+    rename({id,name}){
+      requireAccess(Number.isSafeInteger(id),400,'Compte invalide.')
+      const clean=typeof name==='string'?name.trim():''
+      requireAccess(clean.length<=80,400,'Nom affiché trop long (80 caractères maximum).')
+      requireAccess(db.prepare('UPDATE accounts SET name=? WHERE id=?').run(clean,id).changes,400,'Compte introuvable.')
     }
   }
 }
@@ -67,7 +75,7 @@ export function sessions(accounts,now=Date.now){
       attempts=attempts.filter(t=>t>now()-minutes)
       requireAccess(attempts.length<8,429,'Trop de tentatives. Réessaie dans une minute.')
       attempts.push(now())
-      if(setup) requireAccess(accounts.first(),409,'Un administrateur existe déjà.')
+      if(setup) requireAccess(accounts.first(),409,'Le cabinet est déjà configuré.')
       const user=setup?await accounts.create(data,true):await accounts.verify(data)
       attempts=[]
       prune()

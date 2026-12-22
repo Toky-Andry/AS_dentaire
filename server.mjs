@@ -35,20 +35,34 @@ export function createApp(store, port=0, demo=false) {
         const user=demo?null:auth.current(key,path!=='/session' || url.searchParams.get('active')==='1')
         if(path==='/session') return reply(200,{user})
         if(path==='/record'){
-          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
           return reply(200,store.record(Number(url.searchParams.get('patient'))))
+        }
+        if(path==='/backups'){
+          if(demo||user.role!=='Dentiste'||!store.backups)return reply(403,{error:'Sauvegardes indisponibles.'})
+          return reply(200,await store.backups.list())
+        }
+        if(path==='/stock'){
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès au stock refusé.'})
+          return reply(200,store.stock.snapshot())
+        }
+        if(path==='/finance'){
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+          return reply(200,store.finance(url.searchParams.get('month')))
         }
         if(path==='/invoices'){
           const patient=url.searchParams.get('patient')
           return reply(200,store.invoices(patient===null?undefined:Number(patient)))
         }
+        if(path==='/acts') return reply(200,store.acts(Number(url.searchParams.get('patient'))))
         if(path==='/prescriptions'){
-          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
           return reply(200,store.prescriptions(Number(url.searchParams.get('patient'))))
         }
+        if(path==='/clinic') return reply(200,store.clinic())
         if(path==='/state') return reply(200,store.state(url.searchParams.get('day')))
-        if(path==='/accounts' && user?.role==='Administrateur') return reply(200,store.accounts.list())
-        return reply(403,{error:'Accès réservé à l’administrateur.'})
+        if(path==='/accounts' && user?.role==='Dentiste') return reply(200,store.accounts.list())
+        return reply(403,{error:'Accès réservé au dentiste.'})
       }
       if(req.method!=='POST'||req.headers.origin!=='http://'+host) return reply(403,{})
       let body=''
@@ -59,25 +73,57 @@ export function createApp(store, port=0, demo=false) {
       }
       const data=JSON.parse(body)
       if(!data || typeof data!=='object') return reply(400,{})
-      if(!demo&&(path==='/setup'||path==='/login')) return reply(200,await auth.start(data,path==='/setup'))
+      if(!demo&&(path==='/setup'||path==='/login')){
+        const session=await auth.start(data,path==='/setup')
+        if(path==='/setup'&&store.backups)void run()
+        return reply(200,session)
+      }
       if(path==='/logout'){auth.logout(key);return reply(200,{})}
       const user=demo?null:auth.current(key)
+      const actor=demo?'Démo':user.name||user.login
+      if(path==='/accounts/name'){
+        if(user?.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+        store.accounts.rename(data)
+        return reply(200,{})
+      }
       if(path==='/accounts'||path==='/accounts/active'){
-        if(user?.role!=='Administrateur') return reply(403,{error:'Accès réservé à l’administrateur.'})
+        if(user?.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
         if(path==='/accounts') return reply(200,await store.accounts.create(data))
         store.accounts.toggle(data)
         auth.revoke(data.id)
         return reply(200,{})
       }
       switch(path){
+        case '/backups':
+        case '/backups/restore':
+          if(demo||user.role!=='Dentiste'||!store.backups)return reply(403,{error:'Accès refusé.'})
+          try{
+            if(path==='/backups/restore')return reply(200,await store.backups.restore(data.name))
+            await store.backups.save()
+            return reply(200,await store.backups.list())
+          }catch{return reply(400,{error:'Opération impossible. Vérifie la clé, l’archive et l’espace disponible.'})}
+        case '/stock':
+          if(!demo&&user.role!=='Dentiste')
+            return reply(403,{error:'Opération de stock non autorisée.'})
+          return reply(200,store.stock.save(data,actor))
+        case '/expenses':
+        case '/expenses/cancel':
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+          return reply(200,path==='/expenses'?store.expense(data,actor):store.cancelExpense(data,actor))
+        case '/clinic':
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+          return reply(200,store.saveClinic(data))
         case '/record':
-          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
-          return reply(200,store.consult(data,demo?'Démo':user.login))
-        case '/invoices': return reply(200,store.invoice(data,demo?'Démo':user.login))
-        case '/payments': return reply(200,store.payment(data,demo?'Démo':user.login))
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+          return reply(200,store.consult(data,actor))
+        case '/invoices': return reply(200,store.invoice(data,actor))
+        case '/payments': return reply(200,store.payment(data,actor))
         case '/prescriptions':
-          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
-          return reply(200,store.prescription(data,demo?'Démo':user.login))
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+          return reply(200,store.prescription(data,actor))
+        case '/prescriptions/delete':
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
+          return reply(200,store.prescriptionDelete(data))
         case '/patients': return reply(200,{id:store.savePatient(data)})
         case '/visits': return reply(200,{id:store.book(data)})
         case '/status': store.status(data); return reply(200,{})
@@ -89,13 +135,27 @@ export function createApp(store, port=0, demo=false) {
       return reply(500,{error:'Erreur locale de stockage'})
     }
   })
-  server.on('close',()=>store.close())
+  let interval
+  const run=()=>store.backups.automatic().catch(()=>console.error('Échec de la sauvegarde automatique.'))
+  if(store.backups&&!demo){
+    server.once('listening',()=>{
+      void run()
+      interval=setInterval(run,2*60*60*1000)
+      interval.unref()
+    })
+  }
+  server.on('close',()=>{
+    clearInterval(interval)
+    const pending=store.backups?.pending()
+    if(pending)pending.then(()=>store.close(),()=>store.close())
+    else store.close()
+  })
   return server.listen(port,'127.0.0.1')
 }
 
 if(import.meta.main){
   mkdirSync('data',{recursive:true})
-  const server=createApp(openStore('data/prototype.sqlite'),47821)
+  const server=createApp(openStore('data/prototype.sqlite','data'),47821)
   launch(server)
 }
 

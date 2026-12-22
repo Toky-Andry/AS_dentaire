@@ -1,8 +1,9 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react'
-import {LockKeyhole,ShieldCheck,UserPlus,ArrowRight} from 'lucide-react'
+import {LockKeyhole,ShieldCheck,UserPlus,ArrowRight,SquarePen} from 'lucide-react'
 
-type User={id:number,login:string,role:string,active:number}
+type User={id:number,login:string,role:string,active:number,name:string}
 export type Session={user:User|null,logout:()=>void}
+export const roleLabel=(role:string)=>role==='Assistant'?'Assistant dentaire':role
 
 let key=''
 export async function api(path:string,data?:unknown){
@@ -26,6 +27,7 @@ export async function api(path:string,data?:unknown){
 
 function Fields({create}:{create:boolean}){
   return <>
+    {create&&<label>Nom affiché (facultatif)<input name="name" maxLength={80} placeholder="Dr Rakoto"/><small>Apparaît sur les factures, reçus, ordonnances et consultations.</small></label>}
     <label>Identifiant<input name="login" autoComplete="username" required minLength={3} maxLength={40} autoCapitalize="none" spellCheck={false}/></label>
     <label>Mot de passe<input name="password" type="password" autoComplete={create?'new-password':'current-password'} required minLength={12} maxLength={128}/>
       {create&&<small>12 à 128 caractères</small>}</label>
@@ -105,7 +107,7 @@ export function Access({children}:{children:(session:Session)=>ReactNode}){
       <div className="brand"><ShieldCheck/>AS Dentaire</div>
       {mode==='loading'?<p>Ouverture du cabinet…</p>:<>
         <h1>{setup?'Configurer le cabinet':'Connexion'}</h1>
-        <p>{setup?'Crée le premier compte administrateur. Conserve tes identifiants, la récupération du mot de passe n’est pas disponible.':'Saisis tes identifiants pour ouvrir ton espace de travail.'}</p>
+        <p>{setup?'Crée le compte du dentiste. Il gère tout le cabinet : dossier médical, ordonnances, facturation, finances, stocks, comptes et paramètres. Conserve tes identifiants, la récupération du mot de passe n’est pas disponible.':'Saisis tes identifiants pour ouvrir ton espace de travail.'}</p>
         <form onSubmit={submit}>
           <Fields create={setup}/>
           <button className="primary" disabled={busy}>{busy?'Vérification…':setup?'Créer mon compte':'Se connecter'}<ArrowRight/></button>
@@ -121,8 +123,20 @@ export function Team(){
   const [users,setUsers]=useState<User[]>([])
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
+  const [renaming,rename]=useState<User>()
+  const [label,setLabel]=useState('')
   const refresh=()=>api('accounts').then(setUsers)
   useEffect(()=>{void refresh().catch(e=>setError(message(e)))},[])
+  async function saveName(e:FormEvent<HTMLFormElement>){
+    e.preventDefault()
+    if(!renaming||busy)return
+    setBusy(true);setError('')
+    try{
+      await api('accounts/name',{id:renaming.id,name:label})
+      rename(undefined);await refresh()
+    }catch(e){setError(message(e))}
+    finally{setBusy(false)}
+  }
   async function update(form?:HTMLFormElement,user?:User){
     setBusy(true);setError('')
     try{
@@ -139,18 +153,27 @@ export function Team(){
     <div className="layout">
       <article className="staff">
         <h2>Comptes du cabinet</h2>
-        <p>Accueil et Dentiste peuvent gérer les patients et les rendez-vous. Seul l’administrateur peut gérer les comptes.</p>
+        <p>Le dentiste gère tout le cabinet : dossier médical, ordonnances, facturation, finances, stocks, sauvegardes, comptes et paramètres. L’assistant dentaire gère les patients, les rendez-vous, la facturation et les reçus.</p>
+        <p>Le premier compte, celui du dentiste, reste toujours actif.</p>
+        <p>Le nom affiché signe les nouveaux documents et les nouvelles consultations. Les entrées déjà enregistrées gardent le nom inscrit à ce moment.</p>
         {users.map(u=><div key={u.id} className="row">
-          <span className="avatar">{u.login[0].toUpperCase()}</span>
-          <div className="grow"><strong>{u.login}</strong><small>{u.role} · {u.active?'Actif':'Désactivé'}</small></div>
-          {u.role==='Administrateur'?<LockKeyhole/>:<button className="outline" disabled={busy} onClick={()=>{
-            if(!u.active||confirm('Désactiver le compte '+u.login+' et fermer ses sessions ?')) void update(undefined,u)
-          }}>{u.active?'Désactiver':'Réactiver'}</button>}
+          {renaming?.id===u.id?<form className="renameAccount grow" onSubmit={saveName}>
+            <label>Nom affiché<input maxLength={80} placeholder="Ex. Dr Rakoto" value={label} autoFocus onChange={e=>setLabel(e.target.value)}/></label>
+            <button className="primary" disabled={busy}>Enregistrer</button>
+            <button type="button" disabled={busy} onClick={()=>rename(undefined)}>Annuler</button>
+          </form>:<>
+            <span className="avatar">{(u.name||u.login)[0].toUpperCase()}</span>
+            <div className="grow"><strong>{u.name||u.login}</strong><small>{roleLabel(u.role)} · {u.active?'Actif':'Désactivé'}{u.name?` · ${u.login}`:''}</small></div>
+            <button className="outline" disabled={busy} aria-label={'Modifier le nom affiché de '+u.login} onClick={()=>{setError('');setLabel(u.name);rename(u)}}><SquarePen/>Nom</button>
+            {u.id===1?<LockKeyhole/>:<button className="outline" disabled={busy} onClick={()=>{
+              if(!u.active||confirm('Désactiver le compte '+u.login+' et fermer ses sessions ?')) void update(undefined,u)
+            }}>{u.active?'Désactiver':'Réactiver'}</button>}
+          </>}
         </div>)}
       </article>
       <article><h2>Nouveau compte</h2>
         <form onSubmit={e=>{e.preventDefault();void update(e.currentTarget)}}>
-          <label>Rôle<select name="role"><option>Accueil</option><option>Dentiste</option></select></label>
+          <label>Rôle<select name="role"><option value="Assistant">Assistant dentaire</option><option value="Dentiste">Dentiste</option></select></label>
           <Fields create/>
           <button className="primary" disabled={busy}><UserPlus/>Créer le compte</button>
         </form>

@@ -3,9 +3,15 @@ import {createRoot} from 'react-dom/client'
 import {CalendarDays,Users,ChevronLeft,ChevronRight,Plus,Search,X,UserPlus,CalendarPlus,Clock3,CheckCheck,HardDrive,SquarePen,ArrowRight,CalendarCheck2} from 'lucide-react'
 import './style.css'
 import {RecordDialog} from './RecordDialog'
-import {Access,Team,api,type Session} from './Access'
+import {Access,Team,api,roleLabel,type Session} from './Access'
 import {LockKeyhole,UsersRound} from 'lucide-react'
 import {Dashboard} from './Dashboard'
+import {Stock} from './Stock'
+import {Backups} from './Backups'
+import {DatabaseBackup,Package,Settings} from 'lucide-react'
+import {ClinicSettings,defaultClinic,type Clinic} from './Clinic'
+import {Finance} from './Finance'
+import {Wallet} from 'lucide-react'
 import {Billing} from './Billing'
 import {LayoutDashboard,Armchair,Receipt} from 'lucide-react'
 
@@ -38,7 +44,9 @@ function Calendar({day,select}:{day:string,select:(day:string)=>void}){
 
 function App({user,logout}:Session){
   const [day,setDay]=useState(today)
-  const [screen,navigate]=useState<'home'|'agenda'|'patients'|'waiting'|'billing'|'team'>('home')
+  const [screen,navigate]=useState<'home'|'agenda'|'patients'|'waiting'|'billing'|'stock'|'finance'|'team'|'backups'|'settings'>('home')
+  const canManage=!user||user.role==='Dentiste'
+  const canStock=canManage
   const patientsPage=screen==='patients'
   const waiting=screen==='waiting'
   const [edit,setEdit]=useState<Visit>()
@@ -55,6 +63,7 @@ function App({user,logout}:Session){
   const [error,fail]=useState('')
   const [busy,lock]=useState(false)
   const [ready,setReady]=useState(false)
+  const [clinic,setClinic]=useState<Clinic>(defaultClinic)
   const dialog=useRef<HTMLDialogElement>(null)
   const generation=useRef(0)
   async function refresh(date:string){
@@ -65,6 +74,7 @@ function App({user,logout}:Session){
     }catch{if(version===generation.current){setReady(false);fail('Service local indisponible. Relance AS Dentaire puis actualise la fenêtre.')}}
   }
   useEffect(()=>{setReady(false);fail('');void refresh(day)},[day])
+  useEffect(()=>{api('clinic').then(setClinic).catch(()=>{})},[])
   useEffect(()=>{if(modal) dialog.current?.showModal()},[modal])
   const {patients,visits}=state
   function open(kind:'patient'|'visit',p?:Patient){
@@ -105,17 +115,21 @@ function App({user,logout}:Session){
       <button className={waiting?'selected':''} onClick={()=>go('waiting')}><Armchair/>Salle d’attente</button>
       <button className={patientsPage?'selected':''} onClick={()=>navigate('patients')}><Users/>Patients</button>
       <button className={screen==='billing'?'selected':''} onClick={()=>go('billing')}><Receipt/>Facturation</button>
-      {user?.role==='Administrateur'&&<button className={screen==='team'?'selected':''} onClick={()=>navigate('team')}><UsersRound/>Personnel</button>}
-      {user?<footer className="profile"><div><strong>{user.login}</strong><small>{user.role}</small></div>
+      {canStock&&<button className={screen==='stock'?'selected':''} onClick={()=>navigate('stock')}><Package/>Stocks</button>}
+      {canManage&&<button className={screen==='finance'?'selected':''} onClick={()=>navigate('finance')}><Wallet/>Finances</button>}
+      {user?.role==='Dentiste'&&<button className={screen==='team'?'selected':''} onClick={()=>navigate('team')}><UsersRound/>Personnel</button>}
+      {user?.role==='Dentiste'&&<button className={screen==='backups'?'selected':''} onClick={()=>navigate('backups')}><DatabaseBackup/>Sauvegardes</button>}
+      {canManage&&<button className={screen==='settings'?'selected':''} onClick={()=>navigate('settings')}><Settings/>Paramètres</button>}
+      {user?<footer className="profile"><div><strong>{user.name||user.login}</strong><small>{roleLabel(user.role)}{user.name?` · ${user.login}`:''}</small></div>
         <button onClick={logout} title="Fermer la session"><LockKeyhole/>Déconnexion</button></footer>:<footer><HardDrive/> Démo en mémoire</footer>}
     </aside>
     <main>
       <div className="warning">{document.documentElement.dataset.demo==='true'?'Démo temporaire · Les modifications disparaissent à l’arrêt du serveur':'Version d’essai · Utilise uniquement des données fictives'}</div>
-      <header><div><h1>{{team:'Personnel',home:'Tableau de bord',patients:'Patients',agenda:'Agenda',waiting:'Salle d’attente',billing:'Facturation'}[screen]}</h1>
-      {screen!=='team'&&!patientsPage&&screen!=='billing'&&<small className="cap">{label(parse(day),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>}</div>
-      {screen!=='team'&&screen!=='billing'&&<div className="actions">{screen==='home'&&<button className="outline" disabled={!ready} onClick={()=>open('patient')}><UserPlus/>Nouveau patient</button>}{patientsPage?addPatient:addVisit}</div>}</header>
+      <header><div><h1>{{backups:'Sauvegardes',stock:'Stocks',finance:'Finances',team:'Personnel',settings:'Paramètres du cabinet',home:'Tableau de bord',patients:'Patients',agenda:'Agenda',waiting:'Salle d’attente',billing:'Facturation'}[screen]}</h1>
+      {screen!=='backups'&&screen!=='team'&&screen!=='settings'&&!patientsPage&&screen!=='billing'&&screen!=='stock'&&screen!=='finance'&&<small className="cap">{label(parse(day),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>}</div>
+      {screen!=='backups'&&screen!=='team'&&screen!=='settings'&&screen!=='billing'&&screen!=='stock'&&screen!=='finance'&&<div className="actions">{screen==='home'&&<button className="outline" disabled={!ready} onClick={()=>open('patient')}><UserPlus/>Nouveau patient</button>}{patientsPage?addPatient:addVisit}</div>}</header>
       {error&&!modal&&<p role="alert">{error}</p>}
-      {screen==='team'&&user?.role==='Administrateur'?<Team/>:ready&&(screen==='billing'?<Billing patients={patients}/>:screen==='home'?<Dashboard state={state} busy={busy} openAgenda={date=>go('agenda',date||today())}
+      {screen==='stock'&&canStock?<Stock admin={canManage}/>:screen==='finance'&&canManage?<Finance/>:screen==='backups'&&user?.role==='Dentiste'?<Backups/>:screen==='team'&&user?.role==='Dentiste'?<Team/>:screen==='settings'&&canManage?<ClinicSettings clinic={clinic} saved={setClinic}/>:ready&&(screen==='billing'?<Billing patients={patients} clinic={clinic}/>:screen==='home'?<Dashboard state={state} busy={busy} openAgenda={date=>go('agenda',date||today())}
         waiting={()=>go('waiting')} openPatients={()=>navigate('patients')} add={()=>open(patients.length?'visit':'patient')}
         change={(id,status)=>void save('status',{id,status})}/>:patientsPage?<article>
         <div className="line"><Search/><input type="search" placeholder="Nom, téléphone ou numéro de dossier" aria-label="Rechercher un patient" value={query} onChange={e=>search(e.target.value)}/><small>{filtered.length} résultat(s)</small></div>
@@ -150,7 +164,7 @@ function App({user,logout}:Session){
         </section>
       </div>)}
     </main>
-    {record&&<RecordDialog patient={record} close={()=>viewRecord(undefined)}/>}
+    {record&&<RecordDialog patient={record} clinic={clinic} close={()=>viewRecord(undefined)}/>}
     {modal&&<dialog ref={dialog} onCancel={()=>show(null)} aria-labelledby="title">
       <div className="line"><h2 id="title">{modal==='visit'?(edit?'Modifier le rendez-vous':'Nouveau rendez-vous'):person?'Modifier la fiche':'Nouveau patient'}</h2><button aria-label="Fermer" onClick={()=>show(null)}><X/></button></div>
       {error&&<p role="alert">{error}</p>}

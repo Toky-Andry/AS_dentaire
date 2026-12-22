@@ -3,6 +3,8 @@ node_modules/
 .logs/
 dist/
 data/
+*.asd
+*.key
 *.db*
 *.sqlite*
 .env*

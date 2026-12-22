@@ -1,13 +1,16 @@
 import {useState,useEffect,useRef,type FormEvent} from 'react'
 import {createPortal} from 'react-dom'
-import {X,Plus,ClipboardList,Pill,Printer} from 'lucide-react'
+import {X,Plus,ClipboardList,Pill,Printer,Trash2} from 'lucide-react'
 import {api} from './Access'
 import {Odontogram,toothHistory,currentStates,toothStates,type RecordEntry,type ToothEvent,type HistoryItem} from './Odontogram'
+import {PrescriptionLineFields,type RxLine} from './PrescriptionFields'
+import {treatmentPlans,careOptions} from './ConsultationFields'
+import {EditableChoice} from './ProductFields'
+import {ClinicHeader,doctorName,defaultClinic,type Clinic} from './Clinic'
 
-type Props={patient:{id:number,name:string},close:()=>void}
-type RxLine={drug:string,dosage:string,duration:string}
+type Props={patient:{id:number,name:string},clinic?:Clinic,close:()=>void}
 type Prescription={id:number,patient:number,author:string,created:string,lines:RxLine[]}
-const blankRx=():RxLine=>({drug:'',dosage:'',duration:''})
+const blankRx=():RxLine=>({drug:'',presentation:'',dosage:'',duration:''})
 
 function ToothLog({items}:{items:HistoryItem[]}){
   return <ul>{items.map((item,i)=><li key={i}>
@@ -16,7 +19,7 @@ function ToothLog({items}:{items:HistoryItem[]}){
   </li>)}</ul>
 }
 
-export function RecordDialog({patient,close}:Props){
+export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
   const dialog=useRef<HTMLDialogElement>(null)
   const sheet=useRef<HTMLDialogElement>(null)
   const [entries,setEntries]=useState<RecordEntry[]>()
@@ -28,11 +31,17 @@ export function RecordDialog({patient,close}:Props){
   const [draft,setDraft]=useState<ToothEvent[]>([])
   const [pick,setPick]=useState('Non évaluée')
   const [care,setCare]=useState('')
+  const [plan,setPlan]=useState('')
   const [rxList,setRx]=useState<Prescription[]>()
   const [rxEdit,setRxEdit]=useState(false)
   const [rxDraft,setRxDraft]=useState<RxLine[]>([blankRx()])
   const [printRx,setPrint]=useState<Prescription>()
+  const [filter,setFilter]=useState('')
   const latest=entries?.[0]
+  const query=filter.trim().replace(/-/g,'/')
+  const onDate=(value:string)=>!query||new Date(value).toLocaleDateString('fr-FR').includes(query)
+  const visibleEntries=entries?.filter(e=>onDate(e.created))??[]
+  const visibleRx=rxList?.filter(r=>onDate(r.created))??[]
   const history=toothHistory(entries??[])
   const current=currentStates(history)
   const shown=new Map(current)
@@ -57,7 +66,7 @@ export function RecordDialog({patient,close}:Props){
     setRxEdit(false);setRxDraft([blankRx()])
   }
   function startEdit(){
-    setDraft([]);setPick(selected===null?'Non évaluée':current.get(selected)??'Non évaluée');setCare('');fail('');edit(true)
+    setDraft([]);setPick(selected===null?'Non évaluée':current.get(selected)??'Non évaluée');setCare('');setPlan(latest?.plan??'');fail('');edit(true)
   }
   const pending=editing&&selected!==null&&(pick!==(chosen?.state??current.get(selected)??'Non évaluée')||care!==(chosen?.care??''))
   if(pending&&selected!==null)shown.set(selected,pick)
@@ -106,6 +115,15 @@ export function RecordDialog({patient,close}:Props){
     }catch(e){fail(e instanceof Error?e.message:'Enregistrement impossible')}
     finally{setBusy(false)}
   }
+  async function deleteRx(rx:Prescription){
+    if(!confirm('Supprimer cette ordonnance ? Cette action est définitive.')) return
+    setBusy(true);fail('')
+    try{
+      setRx(await api('prescriptions/delete',{id:rx.id,patient:patient.id}))
+      if(printRx?.id===rx.id) setPrint(undefined)
+    }catch(e){fail(e instanceof Error?e.message:'Suppression impossible')}
+    finally{setBusy(false)}
+  }
   return <>
   <dialog className="record" ref={dialog} aria-labelledby="record-title" onCancel={e=>{e.preventDefault();cancel(true)}}>
     <div className="line"><ClipboardList/><h2 id="record-title">{patient.name}</h2>
@@ -131,29 +149,42 @@ export function RecordDialog({patient,close}:Props){
         <button className="primary" disabled={rxEdit} onClick={startEdit}><Plus/>Nouvelle consultation</button>
         {!rxEdit&&<button className="outline" onClick={startRx}><Pill/>Nouvelle ordonnance</button>}
       </div>
-      <h3>Historique des consultations ({entries.length})</h3>
-      {!latest&&<p>Aucune consultation enregistrée.</p>}
-      {entries.map(entry=><section key={entry.id}>
-        <small>{new Date(entry.created).toLocaleString('fr-FR')} · {entry.author}</small>
-        <p>{entry.notes}</p>
-        {entry.plan&&<><strong>Plan de traitement</strong><p>{entry.plan}</p></>}
-        {entry.teeth&&entry.teeth.length>0&&<p><strong>Dents : </strong>{entry.teeth.map(t=>`${t.tooth} ${t.state}${t.care?` (${t.care})`:''}`).join(' · ')}</p>}
-        <details><summary>Allergies et antécédents à cette date</summary>
-          <p>Allergies — {entry.allergies||'Non renseignées'}</p>
-          <p>Antécédents — {entry.history||'Non renseignés'}</p>
-        </details>
-      </section>)}
-      <h3>Ordonnances ({rxList?.length??0})</h3>
+      {(entries.length>0||(rxList?.length??0)>0)&&
+        <div className="record-filters">
+          <label>Filtrer par date (jj/mm/aaaa)
+            <input type="search" value={filter} placeholder="Ex. 22/12/2026" onChange={e=>setFilter(e.target.value)}/></label>
+        </div>}
+      <h3>Historique des consultations ({visibleEntries.length}{query&&visibleEntries.length!==entries.length?` sur ${entries.length}`:''})</h3>
+      {!latest&&<p className="recordEmpty">Aucune consultation enregistrée.</p>}
+      {query&&latest&&entries.length>0&&visibleEntries.length===0&&<p className="recordEmpty">Aucune consultation à cette date.</p>}
+      {visibleEntries.map(entry=>{
+        const day=new Date(entry.created)
+        return <section key={entry.id} className="consult-card">
+          <div className="consult-head">
+            <span className="consult-date">{day.toLocaleDateString('fr-FR')}</span>
+            <small>{day.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} · {entry.author}</small>
+          </div>
+          <p className="consult-notes">{entry.notes}</p>
+          {entry.plan&&<div className="consult-plan"><small>Plan de traitement</small><p>{entry.plan}</p></div>}
+          {entry.teeth&&entry.teeth.length>0&&<div className="tooth-tags">
+            {entry.teeth.map(t=><span key={t.tooth} className="chip" data-state={t.state}>{t.care?`Dent ${t.tooth} · ${t.care}`:`Dent ${t.tooth} · ${t.state}`}</span>)}
+          </div>}
+          <details><summary>Allergies et antécédents à cette date</summary>
+            <p>Allergies — {entry.allergies||'Non renseignées'}</p>
+            <p>Antécédents — {entry.history||'Non renseignés'}</p>
+          </details>
+        </section>
+      })}
+      <h3>Ordonnances ({visibleRx.length}{query&&visibleRx.length!==(rxList?.length??0)?` sur ${rxList?.length??0}`:''})</h3>
       {rxEdit
-        ? <form onSubmit={saveRx}>
+        ? <form className="rx-form" onSubmit={saveRx}>
             {rxDraft.map((line,i)=><div key={i} className="rx-line">
-              <label>Médicament<input value={line.drug} maxLength={120} required onChange={e=>changeRx(i,'drug',e.target.value)}/></label>
-              <label>Posologie<input value={line.dosage} maxLength={120} required onChange={e=>changeRx(i,'dosage',e.target.value)}/></label>
-              <label>Durée<input value={line.duration} maxLength={60} required onChange={e=>changeRx(i,'duration',e.target.value)}/></label>
+              <PrescriptionLineFields line={line} change={(key,value)=>changeRx(i,key,value)}/>
               <button type="button" aria-label="Retirer ce médicament" disabled={rxDraft.length===1}
                 onClick={()=>setRxDraft(list=>list.filter((_,index)=>index!==i))}><X/></button>
             </div>)}
             <button type="button" className="outline" onClick={()=>setRxDraft(list=>[...list,blankRx()])}><Plus/>Ajouter un médicament</button>
+            <small>Présentation : la forme et le volume, par exemple « sirop 100 ml » ou « bain de bouche 200 ml ». Posologie : la dose et la fréquence, par exemple « 1 comprimé toutes les 12 h » ou « 10 ml 3 fois par jour ». La durée se choisit dans la liste ou se saisit librement. Tous les champs acceptent aussi la saisie libre.</small>
             <small>Ordonnance fictive. Vérifier chaque ligne avant tout usage.</small>
             <div className="actions"><button type="button" disabled={busy} onClick={()=>{setRxEdit(false);setRxDraft([blankRx()]);fail('')}}>Annuler</button>
               <button className="primary" disabled={busy}>{busy?'Enregistrement…':'Enregistrer l’ordonnance'}</button></div>
@@ -161,18 +192,23 @@ export function RecordDialog({patient,close}:Props){
         : <>
             {!rxList&&<p>Chargement des ordonnances…</p>}
             {rxList&&rxList.length===0&&<p>Aucune ordonnance enregistrée.</p>}
-            {rxList?.map(rx=><section key={rx.id} className="rx-item">
+            {query&&rxList&&rxList.length>0&&visibleRx.length===0&&<p>Aucune ordonnance à cette date.</p>}
+            {visibleRx.map(rx=><section key={rx.id} className="rx-item">
               <small>{new Date(rx.created).toLocaleString('fr-FR')} · {rx.author}</small>
-              <ol>{rx.lines.map((line,i)=><li key={i}><b>{line.drug}</b> — {line.dosage} · {line.duration}</li>)}</ol>
-              <button className="outline" onClick={()=>setPrint(rx)}><Printer/>Imprimer</button>
+              <ol>{rx.lines.map((line,i)=><li key={i}><b>{line.drug}</b>{line.presentation&&<> ({line.presentation})</>} — {line.dosage} · {line.duration}</li>)}</ol>
+              <div className="actions">
+                <button className="outline" disabled={busy} onClick={()=>setPrint(rx)}><Printer/>Imprimer</button>
+                <button className="outline danger" disabled={busy} onClick={()=>deleteRx(rx)}><Trash2/>Supprimer</button>
+              </div>
             </section>)}
           </>}
     </>}
-    {editing&&<form onSubmit={save} onChange={()=>setDirty(true)}>
+    {editing&&<form className="consult-form" onSubmit={save} onChange={()=>setDirty(true)}>
       <label>Allergies<textarea rows={2} name="allergies" maxLength={500} defaultValue={latest?.allergies}/></label>
       <label>Antécédents<textarea rows={2} name="history" maxLength={1500} defaultValue={latest?.history}/></label>
       <label>Observations et soins réalisés (obligatoire)<textarea rows={4} name="notes" required maxLength={3000}/></label>
-      <label>Plan de traitement<textarea rows={2} name="plan" maxLength={1500}/></label>
+      <EditableChoice name="plan" label="Plan de traitement" hint="Choisir ou saisir un plan" max={300}
+        options={treatmentPlans} value={plan} set={setPlan} required={false}/>
       <div className="odontogram-box">
         <h3>Odontogramme</h3>
         <Odontogram states={shown} selected={selected} onSelect={choose} modified={draft.map(t=>t.tooth)}/>
@@ -183,8 +219,8 @@ export function RecordDialog({patient,close}:Props){
               {active.length>0&&<ToothLog items={active}/>}
               <div className="line">
                 <label>État<select value={pick} onChange={e=>setPick(e.target.value)}>{toothStates.map(s=><option key={s}>{s}</option>)}</select></label>
-                <label>Soin réalisé (facultatif)<input value={care} maxLength={300} onChange={e=>setCare(e.target.value)}
-                  onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();apply()}}}/></label>
+                <EditableChoice name="care" label="Soin réalisé (facultatif)" hint="Choisir ou saisir un soin" max={300}
+                  options={careOptions} value={care} set={setCare} required={false}/>
               </div>
               <div className="actions">
                 {(chosen||pending)&&<button type="button" disabled={busy} onClick={()=>removeDraft(selected)}>Retirer</button>}
@@ -203,11 +239,14 @@ export function RecordDialog({patient,close}:Props){
   {printRx&&createPortal(
     <dialog className="record print-sheet" ref={sheet} aria-labelledby="sheet-title" onCancel={e=>{e.preventDefault();setPrint(undefined)}}>
       <div className="line"><Pill/><h2 id="sheet-title">Ordonnance</h2></div>
-      <p><strong>AS Dentaire</strong> · Cabinet dentaire · Données fictives</p>
+      <ClinicHeader clinic={clinic}/>
       <p>Patient : <strong>{patient.name}</strong> · Dossier nº {patient.id}</p>
       <small>{new Date(printRx.created).toLocaleString('fr-FR')} · {printRx.author}</small>
-      <ol>{printRx.lines.map((line,i)=><li key={i}><b>{line.drug}</b><br/>{line.dosage} — {line.duration}</li>)}</ol>
-      <p className="no-print"><small>Prototype d’essai. Ne pas utiliser pour une vraie prescription.</small></p>
+      <ol>{printRx.lines.map((line,i)=><li key={i}><b>{line.drug}</b>{line.presentation&&<> ({line.presentation})</>}<br/>{line.dosage} — {line.duration}</li>)}</ol>
+      <div className="doc-footer">
+        <p className="no-print"><small>Prototype d’essai. Ne pas utiliser pour une vraie prescription.</small></p>
+        <div className="doc-sign"><small>Le chirurgien-dentiste</small><strong>{doctorName(printRx.author)}</strong></div>
+      </div>
       <div className="actions no-print"><button type="button" className="outline" onClick={()=>setPrint(undefined)}>Fermer</button>
         <button type="button" className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
     </dialog>,document.body)}
