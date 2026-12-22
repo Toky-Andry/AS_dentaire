@@ -19,8 +19,8 @@ const alertFilters=[
   {title:'Péremption ≤ 30 j',match:(p:Product)=>p.lots.some(l=>l.soon)},
   {title:'Lots périmés',match:(p:Product)=>p.lots.some(l=>l.expired)}
 ]
-export function Inventory({data,admin,open}:{data:Snapshot,admin:boolean,open:(a:Action)=>void}){
-  const [filter,setFilter]=useState(0)
+export function Inventory({data,admin,open,initialFilter=0}:{initialFilter?:number,data:Snapshot,admin:boolean,open:(a:Action)=>void}){
+  const [filter,setFilter]=useState(initialFilter)
   const [query,search]=useState('')
   const visible=data.products.filter(alertFilters[filter].match).filter(p=>
     [p.name,...p.lots.flatMap(l=>[l.code,l.source])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
@@ -51,7 +51,7 @@ export function Inventory({data,admin,open}:{data:Snapshot,admin:boolean,open:(a
   </>
 }
 
-export function Stock({admin}:{admin:boolean}){
+export function Stock({admin,initialFilter}:{admin:boolean,initialFilter?:number}){
   const [tab,setTab]=useState(0)
   const [data,setData]=useState<Snapshot>()
   const [action,open]=useState<Action>()
@@ -89,7 +89,7 @@ export function Stock({admin}:{admin:boolean}){
     </div>
     {error&&!action&&<p role="alert">{error}</p>}
     {!data&&!error&&<p>Chargement…</p>}
-    {data&&tab===0&&<Inventory admin={admin} data={data} open={open}/>}
+    {data&&tab===0&&<Inventory initialFilter={initialFilter} admin={admin} data={data} open={open}/>}
     {data&&tab===1&&<article><h2>Fournisseurs</h2>
       {!data.suppliers.length&&<p>Aucun fournisseur enregistré.</p>}
       {data.suppliers.map(s=><div key={s.id} className="row"><strong className="grow">{s.name}</strong><span>{s.contact||'Sans contact'}</span></div>)}</article>}

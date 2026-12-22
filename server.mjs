@@ -33,7 +33,8 @@ export function createApp(store, port=0, demo=false, server=createServer()) {
       const key=req.headers.authorization?.match(/^Bearer ([\w-]+)$/)?.[1]
       if(req.method==='GET'){
         if(path==='/access') return reply(200,{setup:!demo&&store.accounts.first(),demo})
-        const user=demo?null:auth.current(key,path!=='/session' || url.searchParams.get('active')==='1')
+        const user=demo?null:auth.current(key,path!=='/notifications' && (path!=='/session' || url.searchParams.get('active')==='1'))
+        if(path==='/notifications')return reply(200,store.notifications(demo||user.role==='Dentiste'))
         if(path==='/session') return reply(200,{user})
         if(path==='/record'){
           if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})

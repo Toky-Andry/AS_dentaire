@@ -96,7 +96,7 @@ export function PaymentFields({due,amount,setAmount,creating}:PaymentFieldsProps
   </div>
 }
 
-export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,name:string}[],clinic?:Clinic}){
+export function Billing({patients,clinic=defaultClinic,initialPending=false}:{initialPending?:boolean,patients:{id:number,name:string}[],clinic?:Clinic}){
   const [list,setList]=useState<Invoice[]>()
   const [error,fail]=useState('')
   const [busy,lock]=useState(false)
@@ -112,7 +112,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
   const [loadingActs,setLoadingActs]=useState(false)
   const [query,search]=useState('')
   const [order,setOrder]=useState<Order>('recent')
-  const [pending,filter]=useState(false)
+  const [pending,filter]=useState(initialPending)
   const dialog=useRef<HTMLDialogElement>(null)
   const actsRequest=useRef(0)
   const total=lines.reduce((sum,l)=>sum+Number(l.amount),0)

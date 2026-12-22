@@ -22,6 +22,7 @@ export async function api(path:string,data?:unknown){
   }
   const value=await res.json()
   if(!res.ok) throw Error(value.error||'Demande refusée')
+  if(data&&['visits','status','invoices','payments','stock'].includes(path))window.dispatchEvent(new Event('alerts-changed'))
   return value
 }
 

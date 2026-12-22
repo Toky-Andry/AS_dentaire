@@ -55,7 +55,7 @@ export function inventory(db,{transaction,check,field,date}){
     insert.run(lot,kind,kind==='receive'?quantity:-quantity,field(author,80),new Date(created).toISOString(),field(note,160,kind==='discard'?1:0))
     return {lot}
   }
-  function snapshot(){
+  function balances(){
     const time=Date.now(),day=dayAt(time),soon=dayAt(time+30*86400000)
     const products=db.prepare('SELECT id,name,unit,threshold FROM products ORDER BY id DESC').all()
     const index=new Map(products.map(p=>[p.id,{...p,lots:[],available:0}]))
@@ -69,13 +69,25 @@ export function inventory(db,{transaction,check,field,date}){
       p.lots.push({...row,expired,soon:!!row.expiry&&!expired&&row.expiry<=soon})
       if(!expired)p.available+=row.quantity
     }
+    return {day,products:[...index.values()]}
+  }
+  function snapshot(){
     const suppliers=db.prepare('SELECT id,name,contact FROM suppliers ORDER BY id DESC').all()
     const moves=db.prepare(`SELECT m.*,p.name,p.unit,l.code FROM stock_moves m
       JOIN lots l ON m.lot=l.id JOIN products p ON p.id=l.product ORDER BY m.id DESC LIMIT 100`).all()
-    return {day,products:[...index.values()],suppliers,moves}
+    return {...balances(),suppliers,moves}
   }
   return {
     snapshot,
+    alerts(){
+      const {products}=balances()
+      return {
+        empty:products.filter(p=>!p.available).length,
+        low:products.filter(p=>p.available>0&&p.available<=p.threshold).length,
+        soon:products.filter(p=>p.lots.some(l=>l.soon)).length,
+        expired:products.filter(p=>p.lots.some(l=>l.expired)).length
+      }
+    },
     save(data,author){
       return transaction(()=>{
         if(data.kind==='supplier'){

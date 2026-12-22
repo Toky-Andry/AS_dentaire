@@ -224,8 +224,16 @@ export function openStore(file,backupRoot) {
     for(const {prescription,...line} of lines) grouped.get(prescription).push(line)
     return rows.map(r=>({...r,lines:grouped.get(r.id)}))
   }
+  const stock=inventory(db,{transaction,check,field,date})
   return {
     record,
+    notifications(includeStock,now=new Date()){
+      const day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+      const minute=now.getHours()*60+now.getMinutes()
+      const visits=db.prepare("SELECT COUNT(*) AS n FROM visits WHERE status='Prévu' AND day=? AND start BETWEEN ? AND ?").get(day,minute,minute+60).n
+      const unpaid=db.prepare("SELECT COUNT(*) AS n FROM invoices WHERE currency='MGA' AND status!='Payée'").get().n
+      return {day,visits,unpaid,...(includeStock?{stock:stock.alerts()}:{})}
+    },
     acts,
     consult({patient,previous,allergies,history,notes,plan,teeth=[],device=null},author){
       check(Array.isArray(teeth)&&teeth.length<=validTeeth.size,'Odontogramme invalide')
@@ -330,7 +338,7 @@ export function openStore(file,backupRoot) {
         return prescriptionList(patient)
       })
     },
-    stock: inventory(db,{transaction,check,field,date}),
+    stock,
     backups: backupRoot?createBackups(db,backupRoot,keys):null,
     accounts: accounts(db),
     finance(month){

@@ -14,6 +14,23 @@ function setup(t){
   db.savePatient(patient)
   return db
 }
+test('Notifications du jour, limites horaires et soldes en ariary',t=>{
+  const db=setup(t)
+  const id=db.book(visit)
+  const read=(h,m)=>db.notifications(false,new Date(2026,11,21,h,m))
+  assert.equal(read(7,59).visits,0)
+  assert.equal(read(8,0).visits,1)
+  assert.equal(read(9,0).visits,1)
+  assert.equal(read(9,1).visits,0)
+  db.status({id,status:'En attente'})
+  assert.deepEqual(read(8,30),{day,visits:0,unpaid:0})
+  const [bill]=db.invoice({patient:1,currency:'MGA',lines:[{label:'Test',amount:100}]},'Test')
+  const pay=expectedBalance=>db.payment({id:bill.id,method:'Espèces',amount:50,expectedBalance},'Test')
+  pay(100)
+  assert.equal(read(8,30).unpaid,1)
+  pay(50)
+  assert.equal(read(8,30).unpaid,0)
+})
 test('Création, modification et détection de doublon',t=>{
   const db=setup(t)
   assert.throws(()=>db.savePatient(patient),InputError)

@@ -63,3 +63,13 @@ aside .appearance button[aria-pressed=true]{color:#a4f6df;background:#20635f}
   [data-theme=dark] aside .selected{background:#164844}
 }
 @media print{.ask-nify,.nify,.appearance{display:none!important}}
+.notice-bar,.notice-entry{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.notice-bell{flex:none;position:relative;color:var(--teal)}
+.notice-bell b{position:absolute;top:-7px;right:-7px;background:#bb3c30;color:white;font-size:11px;min-width:18px;line-height:18px;border-radius:12px}
+.notices{width:min(465px,95vw);padding:20px}
+.notices .line{margin-bottom:14px}
+.notices h2{font-size:19px}
+.notice-entry{width:100%;padding:16px 8px;border-top:1px solid var(--line);font-size:14px}
+.notice-entry span{flex:1;text-align:left}
+.notice-entry b,.notice-entry svg,.notices .line>svg{color:var(--teal)}
+.notices small{margin-top:12px;line-height:1.45}

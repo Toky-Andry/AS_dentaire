@@ -6,6 +6,7 @@ import {createRoot} from 'react-dom/client'
 import {createPortal} from 'react-dom'
 import {CalendarDays,Users,ChevronLeft,ChevronRight,Plus,Search,X,UserPlus,CalendarPlus,Clock3,CheckCheck,HardDrive,SquarePen,ArrowRight,CalendarCheck2,Printer} from 'lucide-react'
 import './style.css'
+import {Notifications,type Destination} from './Notifications'
 import {Appearance,Assistant} from './WorkspaceTools'
 import {RecordDialog} from './RecordDialog'
 import {Access,Team,api,roleLabel,type Session} from './Access'
@@ -48,9 +49,12 @@ function Calendar({day,select}:{day:string,select:(day:string)=>void}){
 }
 
 function App({user,logout}:Session){
+  const [alertTarget,target]=useState<Destination>()
+  const [alertId,bump]=useState(0)
   const [compact,collapse]=useState(false)
   const [day,setDay]=useState(today)
   const [screen,navigate]=useState<'home'|'agenda'|'patients'|'waiting'|'billing'|'stock'|'finance'|'team'|'backups'|'settings'>('home')
+  useEffect(()=>{target(t=>t?.page===screen?t:undefined)},[screen])
   const canManage=!user||user.role==='Dentiste'
   const canStock=canManage
   const patientsPage=screen==='patients'
@@ -138,12 +142,17 @@ function App({user,logout}:Session){
         <button onClick={logout} title="Fermer la session"><LockKeyhole/>Déconnexion</button></footer>:<footer><HardDrive/> Démo en mémoire</footer>}
     </aside>
     <main>
-      <div className="warning">{document.documentElement.dataset.demo==='true'?'Démo temporaire · Les modifications disparaissent à l’arrêt du serveur':'Version d’essai · Utilise uniquement des données fictives'}</div>
+      <div className="notice-bar"><div className="warning">{document.documentElement.dataset.demo==='true'?'Démo temporaire · Les modifications disparaissent à l’arrêt du serveur':'Version d’essai · Utilise uniquement des données fictives'}</div>
+        <Notifications open={destination=>{
+          target(destination);bump(n=>n+1);go(destination.page,destination.day)
+          if(destination.page==='agenda'&&destination.day===day)void refresh(day)
+        }}/>
+      </div>
       <header><div><h1>{{backups:'Sauvegardes',stock:'Stocks',finance:'Finances',team:'Personnel',settings:'Paramètres du cabinet',home:'Tableau de bord',patients:'Patients',agenda:'Agenda',waiting:'Salle d’attente',billing:'Facturation'}[screen]}</h1>
       {screen!=='backups'&&screen!=='team'&&screen!=='settings'&&!patientsPage&&screen!=='billing'&&screen!=='stock'&&screen!=='finance'&&<small className="cap">{label(parse(day),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>}</div>
       {screen!=='backups'&&screen!=='team'&&screen!=='settings'&&screen!=='billing'&&screen!=='stock'&&screen!=='finance'&&<div className="actions">{screen==='home'&&<button className="outline" disabled={!ready} onClick={()=>open('patient')}><UserPlus/>Nouveau patient</button>}{patientsPage?addPatient:addVisit}</div>}</header>
       {error&&!modal&&<p role="alert">{error}</p>}
-      {screen==='stock'&&canStock?<Stock admin={canManage}/>:screen==='finance'&&canManage?<Finance/>:screen==='backups'&&user?.role==='Dentiste'?<Backups/>:screen==='team'&&user?.role==='Dentiste'?<Team/>:screen==='settings'&&canManage?<ClinicSettings clinic={clinic} saved={setClinic}/>:ready&&(screen==='billing'?<Billing patients={patients} clinic={clinic}/>:screen==='home'?<Dashboard state={state} busy={busy} openAgenda={date=>go('agenda',date||today())}
+      {screen==='stock'&&canStock?<Stock key={alertId} admin={canManage} initialFilter={alertTarget?.filter}/>:screen==='finance'&&canManage?<Finance/>:screen==='backups'&&user?.role==='Dentiste'?<Backups/>:screen==='team'&&user?.role==='Dentiste'?<Team/>:screen==='settings'&&canManage?<ClinicSettings clinic={clinic} saved={setClinic}/>:ready&&(screen==='billing'?<Billing key={alertId} initialPending={alertTarget?.page==='billing'} patients={patients} clinic={clinic}/>:screen==='home'?<Dashboard state={state} busy={busy} openAgenda={date=>go('agenda',date||today())}
         waiting={()=>go('waiting')} openPatients={()=>navigate('patients')} add={()=>open(patients.length?'visit':'patient')}
         change={(id,status)=>void save('status',{id,status})}/>:patientsPage?<article>
         <div className="line patient-search"><Search/><input type="search" placeholder="Nom, téléphone, adresse ou dossier" aria-label="Rechercher un patient" value={query} onChange={e=>search(e.target.value)}/><small>{filtered.length} résultat{filtered.length===1?'':'s'}</small>

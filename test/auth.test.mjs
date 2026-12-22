@@ -169,6 +169,9 @@ test('Accès aux stocks selon le rôle, auteur déterminé par la session',async
   assert.equal((await request('stock',reception)).status,403)
   const product={kind:'product',name:'Exemple',unit:'boîtes',threshold:1}
   const {id}=await (await request('stock',key,product)).json()
+  assert.equal((await request('notifications',key)).status,200)
+  assert.equal((await (await request('notifications',key)).json()).stock.empty,1)
+  assert.equal('stock' in await (await request('notifications',reception)).json(),false)
   const {lot}=await (await request('stock',key,{kind:'receive',product:id,quantity:5,code:'A'})).json()
   const snapshot=async()=> (await request('stock',key)).json()
   const version=(await snapshot()).products[0].lots[0].version
