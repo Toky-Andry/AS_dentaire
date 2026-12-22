@@ -141,7 +141,13 @@ test('Dossier clinique réservé au dentiste, versionné et isolé par patient',
   assert.equal((await request('record',key,{...note,patient:3})).status,400)
   const second={...note,previous:first.id,allergies:'Exemple fictif',notes:'Suivi'}
   assert.equal((await request('record',key,second)).status,200)
-  assert.deepEqual(await (await request('acts?patient=1',reception)).json(),[{label:'Prochaine séance',tooth:null}])
+  const options=await (await request('acts?patient=1',reception)).json()
+  assert.equal(options.length,2)
+  assert.equal(options[0].label,'Prochaine séance')
+  assert.equal(options[1].consultation,first.id)
+  const invoice={patient:1,currency:'MGA',lines:[{...options[0],amount:5000}]}
+  const attempts=await Promise.all([request('invoices',reception,invoice),request('invoices',key,invoice)])
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,400])
   assert.equal((await request('acts?patient=3',reception)).status,400)
   const list=await (await request('record?patient=1',key)).json()
   assert.equal(list.length,2)

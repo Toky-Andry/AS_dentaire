@@ -6,7 +6,7 @@ import {api} from './Access'
 import dental from '../dental.json'
 import {ClinicHeader,doctorName,defaultClinic,type Clinic} from './Clinic'
 
-type InvoiceLine={label:string,tooth:number|null,amount:number}
+type InvoiceLine={consultation?:number,label:string,tooth:number|null,amount:number}
 type Payment={id:number,invoice:number,name:string,author:string,created:string,method:string,amount:number,balance:number}
 type Invoice={id:number,patient:number,name:string,author:string,created:string,status:string,currency:'EUR'|'MGA',lines:InvoiceLine[],total:number,paid:number,balance:number,payments:Payment[]}
 const money=(amount:number,currency='MGA')=>currency==='EUR'
@@ -14,7 +14,9 @@ const money=(amount:number,currency='MGA')=>currency==='EUR'
   :amount.toLocaleString('fr-FR')+' Ar'
 const date=(value:string)=>new Date(value).toLocaleString('fr-FR')
 const message=(e:unknown)=>e instanceof Error?e.message:'Erreur locale'
-const blank=()=>({label:'',tooth:'',amount:''})
+type Act={consultation:number,created:string,label:string,tooth:number|null}
+type Draft={label:string,tooth:string,amount:string,consultation?:number}
+const blank=():Draft=>({label:'',tooth:'',amount:''})
 const teeth=[...dental.permanent.flat(),...dental.primary.flat()]
 
 export function ReceiptContent({payment:p,total,currency='MGA',clinic=defaultClinic}:{payment:Payment,total:number,currency?:'EUR'|'MGA',clinic?:Clinic}){
@@ -104,7 +106,9 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
   const [amount,setAmount]=useState('')
   const [lines,setLines]=useState([blank()])
   const [patient,setPatient]=useState('')
+  const [available,setAvailable]=useState<Act[]>([])
   const [actsNote,setActsNote]=useState('')
+  const [actsFailed,setActsFailed]=useState(false)
   const [loadingActs,setLoadingActs]=useState(false)
   const [query,search]=useState('')
   const [order,setOrder]=useState<Order>('recent')
@@ -131,23 +135,27 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
   }
   async function choosePatient(value:string){
     const request=++actsRequest.current
-    setPatient(value);fail('');setActsNote('');setLines([blank()])
+    setPatient(value);fail('');setActsFailed(false);setAvailable([]);setActsNote('');setLines([blank()])
     if(!value){setLoadingActs(false);return}
     setLoadingActs(true)
     try{
-      const acts:{label:string,tooth:number|null}[]=await api('acts?patient='+value)
+      const acts:Act[]=await api('acts?patient='+value)
       if(request!==actsRequest.current) return
-      setLines(acts.length?acts.map(a=>({label:a.label,tooth:a.tooth?String(a.tooth):'',amount:''})):[blank()])
-      setActsNote(acts.length?'Actes repris du dossier du patient. Saisis les montants.':'Aucun acte enregistré dans le dossier. Saisis l’acte et le montant.')
+      setAvailable(acts)
+      setActsNote(acts.length?'Sélectionne les soins réalisés. Vérifie les anciennes factures sans lien avant de les ajouter.':'Aucun acte disponible. Tu peux saisir un acte manuel.')
     }catch(e){
-      if(request===actsRequest.current) setActsNote(message(e))
+      if(request===actsRequest.current){setActsFailed(true);setActsNote(message(e))}
     }finally{
       if(request===actsRequest.current) setLoadingActs(false)
     }
   }
+  function addAct(a:Act){
+    const row={consultation:a.consultation,label:a.label,tooth:String(a.tooth??''),amount:''}
+    setLines(rows=>rows.length===1&&!rows[0].label&&!rows[0].amount&&!rows[0].tooth?[row]:[...rows,row])
+  }
   function openCreate(){
     actsRequest.current++
-    fail('');setPatient('');setActsNote('');setLoadingActs(false);setAmount('');setLines([blank()]);setMode('create')
+    fail('');setPatient('');setAvailable([]);setActsNote('');setLoadingActs(false);setAmount('');setLines([blank()]);setMode('create')
   }
   function showPayment(invoice:Invoice,payment?:Payment){
     fail('');choose(invoice);preview(payment);setAmount('')
@@ -155,7 +163,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
   }
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
-    if(busy)return
+    if(busy||loadingActs||actsFailed)return
     const fields=new FormData(e.currentTarget)
     lock(true);fail('')
     try{
@@ -167,7 +175,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
       }else if(mode==='create'){
         const [created]:Invoice[]=await api('invoices',{patient:Number(fields.get('patient')),currency:'MGA',
           initialPayment:Number(amount)>0?{amount:Number(amount),method:fields.get('method')}:undefined,
-          lines:lines.map(l=>({label:l.label,tooth:l.tooth?Number(l.tooth):null,amount:Number(l.amount)}))})
+          lines:lines.map(l=>({consultation:l.consultation,label:l.label,tooth:l.tooth?Number(l.tooth):null,amount:Number(l.amount)}))})
         setList(rows=>[created,...(rows??[])])
         search('');filter(false);setOrder('recent')
         if(created.payments.length)showPayment(created,created.payments[0])
@@ -195,7 +203,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
           <button className="outline" onClick={()=>{fail('');choose(inv);setMode('invoice')}}><Printer/>Imprimer</button>
           {inv.currency==='MGA'&&inv.balance>0&&<button className="outline" onClick={()=>showPayment(inv)}>Ajouter un versement</button>}
         </div>
-        <ul className="invoice-lines">{inv.lines.map((l,i)=><li key={i}>{l.label} {l.tooth?'· Dent '+l.tooth:''} · {money(l.amount,inv.currency)}</li>)}</ul>
+        <ul className="invoice-lines">{inv.lines.map((l,i)=><li key={i}>{l.label} {l.tooth?'· Dent '+l.tooth:''} · {money(l.amount,inv.currency)}{l.consultation&&<small>Consultation nº {l.consultation}</small>}</li>)}</ul>
         <div className="balance"><span>Total {money(inv.total,inv.currency)}</span><span>Reçu {money(inv.paid,inv.currency)}</span><strong className={inv.balance>0?'due':undefined}>Reste {money(inv.balance,inv.currency)}</strong></div>
         {inv.currency==='EUR'&&<small>Archive en euros · Lecture seule</small>}
         {inv.payments.map(p=><div className="payment" key={p.id}>
@@ -218,21 +226,31 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
             <label>Patient<select name="patient" required value={patient} onChange={e=>void choosePatient(e.target.value)}><option value="">Choisir un patient</option>
               {patients.map(p=><option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}</select></label>
             {loadingActs?<small className="actsNote">Chargement des actes du dossier…</small>:actsNote&&<small className="actsNote">{actsNote}</small>}
+            {actsFailed&&<button type="button" className="outline" onClick={()=>void choosePatient(patient)}>Recharger les actes</button>}
+            {available.length>0&&<div className="care-picker" aria-label="Actes du dossier">
+              {available.map(a=>{
+                const selected=lines.some(l=>l.consultation===a.consultation&&l.tooth===String(a.tooth??''))
+                return <button type="button" key={a.consultation+'-'+a.tooth} disabled={busy||selected||lines.length>=30} onClick={()=>addAct(a)}>
+                  <span><strong>{a.label}</strong>{a.tooth?' · Dent '+a.tooth:' · Plan à confirmer'}<small>Consultation nº {a.consultation} · {date(a.created)}</small></span>
+                  <span>{selected?'Ajouté':'+ Ajouter'}</span>
+                </button>
+              })}
+            </div>}
             {lines.map((l,i)=><div key={i} className="invoice-line">
-              <label>Acte<input value={l.label} maxLength={100} required onChange={e=>change(i,'label',e.target.value)}/></label>
-              <label>Dent<select value={l.tooth} onChange={e=>change(i,'tooth',e.target.value)}><option value="">Aucune</option>
+              <label>{l.consultation?'Acte · consultation nº '+l.consultation:'Acte manuel'}<input readOnly={!!l.consultation} value={l.label} maxLength={100} required onChange={e=>change(i,'label',e.target.value)}/></label>
+              <label>Dent<select disabled={!!l.consultation} value={l.tooth} onChange={e=>change(i,'tooth',e.target.value)}><option value="">Aucune</option>
                 {teeth.map(n=><option key={n}>{n}</option>)}</select></label>
               <label>Montant (Ar)<input type="number" min="0" max="10000000" step="1" required value={l.amount} onChange={e=>change(i,'amount',e.target.value)}/></label>
-              <button type="button" aria-label="Retirer cet acte" disabled={lines.length===1} onClick={()=>setLines(rows=>rows.filter((_,j)=>j!==i))}><X/></button>
+              <button type="button" aria-label="Retirer cet acte" disabled={lines.length===1&&!l.consultation} onClick={()=>setLines(rows=>rows.length===1?[blank()]:rows.filter((_,j)=>j!==i))}><X/></button>
             </div>)}
-            <div className="line"><button type="button" className="outline" disabled={lines.length>=30} onClick={()=>setLines(rows=>[...rows,blank()])}><Plus/>Ajouter un acte</button>
+            <div className="line"><button type="button" className="outline" disabled={loadingActs||lines.length>=30} onClick={()=>setLines(rows=>[...rows,blank()])}><Plus/>Ajouter un acte manuel</button>
               <strong className="total">Total de la facture <b>{money(total)}</b></strong></div>
           </>:current&&<p>{current.name} · Facture nº {current.id}<br/><strong>À régler {money(current.balance)}</strong></p>}
           <PaymentFields due={due} amount={amount} setAmount={setAmount} creating={mode==='create'}/>
           {Number(amount)>0&&<small>Vérifie le montant reçu avant de valider. Le versement sera définitif. Aucun transfert d’argent ne sera effectué.</small>}
           {error&&<p role="alert">{error}</p>}
           <div className="actions"><button type="button" disabled={busy} onClick={close}>Annuler</button>
-            <button className="primary" disabled={busy||invalid}>{busy?'Enregistrement…':mode==='create'?'Enregistrer la facture':'Valider le versement'}</button></div>
+            <button className="primary" disabled={busy||invalid||loadingActs||actsFailed}>{busy?'Enregistrement…':mode==='create'?'Enregistrer la facture':'Valider le versement'}</button></div>
         </form>
       </>}
     </dialog>,document.body)}

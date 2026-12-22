@@ -353,3 +353,59 @@ small.actsNote{margin-top:-10px;color:#4a6576}
 .list-order svg{position:absolute;left:10px;pointer-events:none;color:var(--teal);width:16px}
 .list-order select{padding:8px 8px 8px 32px;font-size:13px;font-weight:600;color:var(--teal);background:#eff9f7;border-color:#d3ebe6}
 @media(max-width:600px){.list-order{flex:1 0 100%}}
+.care-picker{display:grid;gap:6px;max-height:210px;overflow:auto;padding:3px}
+.care-picker button{background:#f2f9f8;color:#164d4c;border:1px solid #d7ebe7;text-align:left;justify-content:space-between;font-size:14px;font-weight:400}
+.care-picker button:hover{border-color:var(--teal)}
+.care-picker button:disabled{cursor:default;background:#f6f8fa;color:#647686}
+.care-picker button span:first-child{min-width:0;overflow-wrap:anywhere}
+.care-picker button span:last-child{flex:none;font-weight:600}
+.invoice-line input:read-only,.invoice-line select:disabled{background:#f4f7f8;color:#355363}
+.nav-toggle{display:none}
+@media screen{
+  body{background:#f3f7f8}
+  main>header{margin:16px 0 22px}
+  main>header h1{font-size:clamp(26px,2.4vw,34px);letter-spacing:-1px}
+  .day-overview{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px 28px;margin-bottom:18px;border-radius:18px;color:white;background:radial-gradient(ellipse at 68% 135%,#216e71,transparent 60%),linear-gradient(115deg,#102f40,#075858)}
+  .day-overview>div{min-width:0;overflow-wrap:anywhere}
+  .day-overview small{color:#a6e5d9;letter-spacing:1.5px;font-size:11px;font-weight:700}
+  .day-overview h2{font-size:clamp(20px,2vw,28px);letter-spacing:-.5px;margin:8px 0}
+  .day-overview span{color:#d0e5e6}
+  .day-progress{flex:0 0 210px;display:grid;gap:10px}
+  .day-progress strong{font-size:14px}
+  .day-progress progress{width:100%;height:7px;border:0;border-radius:9px;overflow:hidden;accent-color:#74e4ca}
+  .day-progress progress::-webkit-progress-bar{background:#ffffff36}
+  .day-progress progress::-webkit-progress-value{background:#74e4ca}
+  .day-progress button{background:transparent;padding:3px 0;color:white;justify-content:start;font-size:14px}
+  .day-progress button:hover{text-decoration:underline}
+  .cards button,main article{box-shadow:0 3px 12px #15394805;border-color:#dfe9ec}
+  .cards button:hover{border-color:#6dbcb0}
+  .patient-search+.row,.row{border-radius:6px}
+  .row:hover{background:#f7fbfb}
+  .invoice{padding:18px;border:1px solid var(--line);border-radius:14px;margin:12px 0}
+  .invoice .balance{font-variant-numeric:tabular-nums}
+}
+@media screen and (min-width:921px){
+  aside{padding:20px 13px;gap:3px;background:#102f3d;border:none;color:white;scrollbar-width:thin;scrollbar-color:#466875 transparent}
+  aside .brand{margin:0 0 10px 5px;letter-spacing:-.5px;font-size:23px}
+  aside .brand svg{background:#0d887a;border-radius:12px}
+  aside>small{color:#92b4be;margin:16px 11px 6px;font-size:10px}
+  aside button{background:transparent;color:#d7e7eb;padding:10px;font-size:14px;font-weight:500}
+  aside button:hover{background:#204656;color:white}
+  aside button.selected{background:#16605e;color:white;box-shadow:inset 3px 0 #73e6c7}
+  aside button.selected svg{color:#98f3db}
+  aside .nav-toggle{display:flex;position:absolute;right:9px;top:22px;padding:8px}
+  aside footer{border-color:#305262;color:#c6dddf;padding:14px 8px 0}
+  aside .profile strong{color:white}
+  aside .profile small{color:#b5cfd3}
+  aside.compact{width:72px;padding-inline:10px;gap:7px}
+  aside.compact .brand,aside.compact>small,aside.compact footer div{display:none}
+  aside.compact .nav-toggle{position:static;margin:0 0 10px}
+  aside.compact button,aside.compact footer{font-size:0;justify-content:center;gap:0}
+  aside.compact button{padding:12px 0}
+  aside.compact+main{margin-left:72px}
+}
+@media(max-width:720px){
+  .day-overview{display:grid;gap:16px;padding:18px}
+  .day-progress{grid-template-columns:1fr auto;align-items:center}
+  .day-progress progress{grid-column:1/-1;grid-row:2}
+}

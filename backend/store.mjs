@@ -62,6 +62,13 @@ export function openStore(file,backupRoot) {
       position INTEGER NOT NULL, label TEXT NOT NULL, tooth INTEGER, amount INTEGER NOT NULL,
       PRIMARY KEY(invoice,position)
     );
+    CREATE TABLE IF NOT EXISTS billed_acts (
+      consultation INTEGER NOT NULL REFERENCES consultations(id),
+      tooth INTEGER NOT NULL,
+      invoice INTEGER NOT NULL, position INTEGER NOT NULL,
+      PRIMARY KEY(consultation,tooth), UNIQUE(invoice,position),
+      FOREIGN KEY(invoice) REFERENCES invoices(id)
+    );
     CREATE TABLE IF NOT EXISTS prescriptions (
       id INTEGER PRIMARY KEY, patient INTEGER NOT NULL REFERENCES patients(id),
       author TEXT NOT NULL, created TEXT NOT NULL
@@ -117,21 +124,22 @@ export function openStore(file,backupRoot) {
   }
   function acts(patient){
     check(patientExists(patient),'Patient introuvable')
-    const entries=db.prepare('SELECT plan FROM consultations WHERE patient=? ORDER BY id DESC').all(patient)
-    const teeth=db.prepare(`SELECT t.tooth,t.care FROM tooth_events t
-      JOIN consultations c ON c.id=t.consultation WHERE c.patient=? ORDER BY c.id DESC,t.tooth`).all(patient)
-    const seen=new Set(), list=[]
-    for(const {tooth,care} of teeth){
-      const label=(care??'').trim().slice(0,100)
-      const key=tooth+'|'+label.toLowerCase()
-      if(!label||seen.has(key)) continue
-      seen.add(key)
-      list.push({label,tooth})
-      if(list.length>=30) return list
-    }
-    if(list.length) return list
-    const plan=entries.map(e=>(e.plan??'').trim()).find(p=>p)
-    return plan?[{label:plan.slice(0,100),tooth:null}]:[]
+    // A tooth identifies one act per consultation. Zero represents a plan without a tooth.
+    return db.prepare(`
+      WITH candidates AS (
+        SELECT c.id AS consultation,c.created,t.tooth,trim(t.care) AS label
+        FROM consultations c JOIN tooth_events t ON t.consultation=c.id
+        WHERE c.patient=:patient AND trim(t.care)<>''
+        UNION ALL
+        SELECT c.id,c.created,0,trim(c.plan) FROM consultations c
+        WHERE c.patient=:patient AND trim(c.plan)<>'' AND NOT EXISTS (
+          SELECT 1 FROM tooth_events t WHERE t.consultation=c.id AND trim(t.care)<>''
+        )
+      )
+      SELECT a.consultation,a.created,NULLIF(a.tooth,0) AS tooth,substr(a.label,1,100) AS label
+      FROM candidates a LEFT JOIN billed_acts b ON b.consultation=a.consultation AND b.tooth=a.tooth
+      WHERE b.invoice IS NULL ORDER BY a.consultation DESC,a.tooth
+    `).all({patient})
   }
   function patientExists(patient){
     return Number.isSafeInteger(patient)&&!!db.prepare('SELECT id FROM patients WHERE id=?').get(patient)
@@ -148,7 +156,7 @@ export function openStore(file,backupRoot) {
     }
     db.exec("UPDATE accounts SET role='Dentiste' WHERE role='Administrateur'")
     db.exec("UPDATE accounts SET role='Assistant' WHERE role='Accueil'")
-    db.exec('PRAGMA user_version=12')
+    db.exec('PRAGMA user_version=13')
   })
   function insertPayment({id,amount,method,expectedBalance},author){
     check(Number.isSafeInteger(id)&&Number.isSafeInteger(amount)&&amount>0,'Montant invalide')
@@ -171,9 +179,11 @@ export function openStore(file,backupRoot) {
     if(patient!==undefined) check(patientExists(patient),'Patient introuvable')
     const rows=db.prepare(`SELECT i.*,p.name FROM invoices i JOIN patients p ON p.id=i.patient
       ${patient===undefined?'':'WHERE i.patient=?'} ORDER BY i.id DESC`).all(...(patient===undefined?[]:[patient]))
-    const lines=db.prepare('SELECT invoice,label,tooth,amount FROM invoice_lines ORDER BY invoice,position').all()
+    const lines=db.prepare(`SELECT l.invoice,l.label,l.tooth,l.amount,b.consultation
+      FROM invoice_lines l LEFT JOIN billed_acts b ON b.invoice=l.invoice AND b.position=l.position
+      ORDER BY l.invoice,l.position`).all()
     const grouped=new Map(rows.map(r=>[r.id,[]]))
-    for(const {invoice,...line} of lines) grouped.get(invoice)?.push(line)
+    for(const {invoice,consultation,...line} of lines) grouped.get(invoice)?.push(consultation?{...line,consultation}:line)
     const payments=new Map(rows.map(r=>[r.id,[]]))
     for(const p of db.prepare('SELECT * FROM payments ORDER BY id DESC').iterate()) payments.get(p.invoice)?.push(p)
     return rows.map(r=>{
@@ -226,14 +236,26 @@ export function openStore(file,backupRoot) {
         check(typeof line==='object'&&line!==null,'Acte invalide')
         check(line.tooth===null||line.tooth===undefined||validTeeth.has(line.tooth),'Numéro de dent invalide')
         check(Number.isSafeInteger(line.amount)&&line.amount>=0&&line.amount<=10000000,'Montant invalide')
-        return {label:field(line.label,100),tooth:line.tooth??null,amount:line.amount}
+        check(line.consultation===undefined||Number.isSafeInteger(line.consultation),'Consultation invalide')
+        return {label:field(line.label,100),tooth:line.tooth??null,amount:line.amount,consultation:line.consultation}
       })
       check(clean.some(line=>line.amount>0),'Le total doit être positif.')
       return transaction(()=>{
         const result=db.prepare("INSERT INTO invoices(patient,author,created,currency) VALUES(?,?,?,'MGA')")
           .run(patient,field(author,80),new Date().toISOString())
         const insert=db.prepare('INSERT INTO invoice_lines(invoice,position,label,tooth,amount) VALUES(?,?,?,?,?)')
-        clean.forEach((line,i)=>insert.run(result.lastInsertRowid,i,line.label,line.tooth,line.amount))
+        const link=db.prepare('INSERT INTO billed_acts(consultation,tooth,invoice,position) VALUES(?,?,?,?)')
+        const available=clean.some(l=>l.consultation!==undefined)?acts(patient):[]
+        const used=new Set()
+        clean.forEach((line,i)=>{
+          insert.run(result.lastInsertRowid,i,line.label,line.tooth,line.amount)
+          if(line.consultation===undefined)return
+          const source=available.find(a=>a.consultation===line.consultation&&a.tooth===line.tooth)
+          check(source&&!used.has(source),'Acte déjà facturé ou indisponible. Recharge les actes du patient.')
+          check(source.label===line.label,'Le libellé ne correspond pas au soin sélectionné.')
+          used.add(source)
+          link.run(line.consultation,line.tooth??0,result.lastInsertRowid,i)
+        })
         if(initialPayment!==undefined){
           check(initialPayment&&typeof initialPayment==='object'&&!Array.isArray(initialPayment),'Versement invalide')
           const {amount,method}=initialPayment

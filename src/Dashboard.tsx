@@ -17,6 +17,8 @@ export function Dashboard({state,openAgenda,openPatients,waiting,add,change,busy
   const queue=active.filter(v=>v.status==='En attente')
   const ongoing=active.filter(v=>v.status==='En consultation')
   const finished=active.filter(v=>v.status==='Terminé')
+  const remaining=active.filter(v=>v.status==='Prévu')
+  const next=remaining[0]
   const cards=[
     {title:'Rendez-vous',count:active.length,icon:CalendarDays,action:()=>openAgenda('')},
     {title:'En attente',count:queue.length,icon:Clock3,action:waiting},
@@ -33,8 +35,19 @@ export function Dashboard({state,openAgenda,openPatients,waiting,add,change,busy
       </button>
     </div>
   }
-  const remaining=active.filter(v=>v.status==='Prévu')
   return <>
+    <section className="day-overview" aria-label="Avancement de la journée">
+      <div>
+        <small>PROCHAIN RENDEZ-VOUS PRÉVU</small>
+        {next?<><h2>{String(Math.floor(next.start/60)).padStart(2,'0')} h {String(next.start%60).padStart(2,'0')} · {next.name}</h2>
+          <span>{next.reason} · {next.duration} min</span></>:<h2>Aucun rendez-vous à venir aujourd’hui</h2>}
+      </div>
+      <div className="day-progress">
+        <strong>{finished.length} / {active.length} terminés</strong>
+        <progress value={finished.length} max={active.length||1} aria-label="Rendez-vous terminés"/>
+        <button onClick={()=>openAgenda('')}>Voir l’agenda <ArrowUpRight/></button>
+      </div>
+    </section>
     <div className="cards">{cards.map(({title,count,icon:Icon,action})=>
       <button key={title} onClick={action}><Icon/><span><small>{title}</small><b>{count}</b></span></button>
     )}</div>

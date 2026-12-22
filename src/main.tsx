@@ -15,7 +15,7 @@ import {ClinicSettings,ClinicHeader,defaultClinic,type Clinic} from './Clinic'
 import {Finance} from './Finance'
 import {Wallet} from 'lucide-react'
 import {Billing} from './Billing'
-import {LayoutDashboard,Armchair,Receipt} from 'lucide-react'
+import {PanelLeftClose,PanelLeftOpen,LayoutDashboard,Armchair,Receipt} from 'lucide-react'
 
 type Patient={id:number,name:string,phone:string}
 export type Visit={day:string,id:number,patient:number,name:string,phone:string,start:number,duration:number,reason:string,status:string}
@@ -45,6 +45,7 @@ function Calendar({day,select}:{day:string,select:(day:string)=>void}){
 }
 
 function App({user,logout}:Session){
+  const [compact,collapse]=useState(false)
   const [day,setDay]=useState(today)
   const [screen,navigate]=useState<'home'|'agenda'|'patients'|'waiting'|'billing'|'stock'|'finance'|'team'|'backups'|'settings'>('home')
   const canManage=!user||user.role==='Dentiste'
@@ -113,19 +114,22 @@ function App({user,logout}:Session){
   const addPatient=<button disabled={!ready} className="primary" onClick={()=>open('patient')}><UserPlus/>Nouveau patient</button>
   const addVisit=<button disabled={!ready} className="primary" onClick={()=>open('visit')}><Plus/>Rendez-vous</button>
   return <>
-    <aside>
+    <aside className={compact?'compact':''} aria-label="Navigation du cabinet">
       <div className="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 8C8 1 3 12 8 21S11 35 14 35C18 35 16 23 20 23S22 35 26 35C29 35 27 30 32 21S32 1 20 8Z"/><path d="M15 6Q20 11 25 11"/></svg>e-Nify</div>
+      <button className="nav-toggle" aria-expanded={!compact} title={compact?'Développer le menu':'Réduire le menu'} aria-label={compact?'Développer le menu':'Réduire le menu'} onClick={()=>collapse(!compact)}>{compact?<PanelLeftOpen/>:<PanelLeftClose/>}</button>
       <small>CABINET</small>
-      <button className={screen==='home'?'selected':''} onClick={()=>go('home')}><LayoutDashboard/>Tableau de bord</button>
-      <button className={screen==='agenda'?'selected':''} onClick={()=>go('agenda',day)}><CalendarDays/>Agenda</button>
-      <button className={waiting?'selected':''} onClick={()=>go('waiting')}><Armchair/>Salle d’attente</button>
-      <button className={patientsPage?'selected':''} onClick={()=>navigate('patients')}><Users/>Patients</button>
-      <button className={screen==='billing'?'selected':''} onClick={()=>go('billing')}><Receipt/>Facturation</button>
-      {canStock&&<button className={screen==='stock'?'selected':''} onClick={()=>navigate('stock')}><Package/>Stocks</button>}
-      {canManage&&<button className={screen==='finance'?'selected':''} onClick={()=>navigate('finance')}><Wallet/>Finances</button>}
-      {user?.role==='Dentiste'&&<button className={screen==='team'?'selected':''} onClick={()=>navigate('team')}><UsersRound/>Personnel</button>}
-      {user?.role==='Dentiste'&&<button className={screen==='backups'?'selected':''} onClick={()=>navigate('backups')}><DatabaseBackup/>Sauvegardes</button>}
-      {canManage&&<button className={screen==='settings'?'selected':''} onClick={()=>navigate('settings')}><Settings/>Paramètres</button>}
+      <button title="Tableau de bord" aria-current={screen==='home'?'page':undefined} className={screen==='home'?'selected':''} onClick={()=>go('home')}><LayoutDashboard/>Tableau de bord</button>
+      <button title="Agenda" aria-current={screen==='agenda'?'page':undefined} className={screen==='agenda'?'selected':''} onClick={()=>go('agenda',day)}><CalendarDays/>Agenda</button>
+      <button title="Salle d’attente" aria-current={waiting?'page':undefined} className={waiting?'selected':''} onClick={()=>go('waiting')}><Armchair/>Salle d’attente</button>
+      <button title="Patients" aria-current={patientsPage?'page':undefined} className={patientsPage?'selected':''} onClick={()=>navigate('patients')}><Users/>Patients</button>
+      <small>GESTION</small>
+      <button title="Facturation" aria-current={screen==='billing'?'page':undefined} className={screen==='billing'?'selected':''} onClick={()=>go('billing')}><Receipt/>Facturation</button>
+      {canStock&&<button title="Stocks" aria-current={screen==='stock'?'page':undefined} className={screen==='stock'?'selected':''} onClick={()=>navigate('stock')}><Package/>Stocks</button>}
+      {canManage&&<button title="Finances" aria-current={screen==='finance'?'page':undefined} className={screen==='finance'?'selected':''} onClick={()=>navigate('finance')}><Wallet/>Finances</button>}
+      {canManage&&<small>CONFIGURATION</small>}
+      {user?.role==='Dentiste'&&<button title="Personnel" aria-current={screen==='team'?'page':undefined} className={screen==='team'?'selected':''} onClick={()=>navigate('team')}><UsersRound/>Personnel</button>}
+      {user?.role==='Dentiste'&&<button title="Sauvegardes" aria-current={screen==='backups'?'page':undefined} className={screen==='backups'?'selected':''} onClick={()=>navigate('backups')}><DatabaseBackup/>Sauvegardes</button>}
+      {canManage&&<button title="Paramètres" aria-current={screen==='settings'?'page':undefined} className={screen==='settings'?'selected':''} onClick={()=>navigate('settings')}><Settings/>Paramètres</button>}
       {user?<footer className="profile"><div><strong>{user.name||user.login}</strong><small>{roleLabel(user.role)}{user.name?` · ${user.login}`:''}</small></div>
         <button onClick={logout} title="Fermer la session"><LockKeyhole/>Déconnexion</button></footer>:<footer><HardDrive/> Démo en mémoire</footer>}
     </aside>

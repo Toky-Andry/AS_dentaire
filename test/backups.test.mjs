@@ -66,6 +66,9 @@ test('Migration, ouverture protégée et récupération portable sans la clé Wi
     assert.equal(secure.invoices()[0].balance,700)
     assert.equal((await secure.accounts.verify({login:'doctor',password:'exemple fictif de test'})).id,account.id)
     secure.savePatient({name:'Deuxième patient',phone:''})
+    secure.consult({patient,previous:0,allergies:'',history:'',notes:'Test',plan:'',teeth:[{tooth:36,state:'Carie',care:'Soin'}]},'Test')
+    const [act]=secure.acts(patient)
+    secure.invoice({patient,currency:'MGA',lines:[{...act,amount:2000}]},'Test')
     snapshot=await secure.backups.save()
   }finally{secure.close()}
   const archive=join(dir,'backups',snapshot)
@@ -78,7 +81,9 @@ test('Migration, ouverture protégée et récupération portable sans la clé Wi
   const restored=openStore(join(dest,'prototype.sqlite'),dest)
   try{
     assert.equal(restored.state('2026-12-22').patients.length,2)
-    assert.equal(restored.invoices()[0].balance,700)
+    assert.equal(restored.invoices()[1].balance,700)
+    assert.equal(restored.invoices()[0].lines[0].consultation,1)
+    assert.deepEqual(restored.acts(patient),[])
   }finally{restored.close()}
   assert.ok(name.endsWith('.asd'))
 })
