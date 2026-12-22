@@ -21,26 +21,28 @@ export function suggestions(products:{name:string,unit:string}[]){
   return {names:catalog.map(([name])=>name).filter(name=>!existing.has(fold(name))),units:[...choices.values()]}
 }
 
-export function filterOptions(options:string[],value:string){
+export function filterOptions(options:string[],value:string,prefixOnly=false){
   const q=fold(value)
   if(!q) return options
   const starts=options.filter(s=>fold(s).startsWith(q))
+  if(prefixOnly)return starts
   const rest=options.filter(s=>!fold(s).startsWith(q)&&fold(s).includes(q))
   return [...starts,...rest]
 }
 
-type Props={name:string,label:string,hint:string,max:number,options:string[],value:string,set:(s:string)=>void,choose?:(s:string)=>void,required?:boolean}
-export function EditableChoice({name,label,hint,max,options,value,set,choose,required=true}:Props){
+type Props={name:string,label:string,hint:string,max:number,options:string[],value:string,set:(s:string)=>void,choose?:(s:string)=>void,required?:boolean,prefixOnly?:boolean}
+export function EditableChoice({name,label,hint,max,options,value,set,choose,required=true,prefixOnly=false}:Props){
   const id=useId()
   const input=useRef<HTMLInputElement>(null)
   const [open,show]=useState(false)
   const [all,expand]=useState(true)
   const [cursor,highlight]=useState(-1)
-  const items=all?options:filterOptions(options,value)
+  const items=!open?[]:all?options:filterOptions(options,value,prefixOnly)
   const optionId=(i:number)=>id+'-item-'+i
   useEffect(()=>{
+    if(open&&cursor<0)document.getElementById(id+'-list')?.scrollTo(0,0)
     if(open&&cursor>=0)document.getElementById(id+'-item-'+cursor)?.scrollIntoView({block:'nearest'})
-  },[cursor,open,id])
+  },[cursor,open,id,value,all])
   function pick(s:string){
     set(s);choose?.(s);show(false);highlight(-1);expand(true)
   }
@@ -49,8 +51,8 @@ export function EditableChoice({name,label,hint,max,options,value,set,choose,req
     <input ref={input} id={id} name={name} role="combobox" autoComplete="off" maxLength={max} required={required}
       placeholder={hint} value={value} aria-expanded={open&&items.length>0} aria-autocomplete="list" aria-controls={id+'-list'}
       aria-activedescendant={open&&cursor>=0?optionId(cursor):undefined}
-      onFocus={()=>{expand(true);show(true);highlight(-1)}} onClick={()=>show(true)}
-      onBlur={()=>show(false)}
+      onFocus={()=>{expand(!prefixOnly||!value.trim());show(true);highlight(-1)}} onClick={()=>show(true)}
+      onBlur={()=>{show(false);highlight(-1)}}
       onChange={e=>{set(e.target.value);expand(false);show(true);highlight(-1)}}
       onKeyDown={e=>{
         if(e.nativeEvent.isComposing)return

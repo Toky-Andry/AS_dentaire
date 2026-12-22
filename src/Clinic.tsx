@@ -2,7 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react'
 import {api} from './Access'
 
 export type Clinic={name:string,address:string,phone:string}
-export const defaultClinic:Clinic={name:'AS Dentaire',address:'',phone:''}
+export const defaultClinic:Clinic={name:'Cabinet dentaire',address:'',phone:''}
 
 export const doctorName=(author:string)=>{
   const clean=author.trim()

@@ -57,7 +57,7 @@ export function inventory(db,{transaction,check,field,date}){
   }
   function snapshot(){
     const time=Date.now(),day=dayAt(time),soon=dayAt(time+30*86400000)
-    const products=db.prepare('SELECT id,name,unit,threshold FROM products ORDER BY slug').all()
+    const products=db.prepare('SELECT id,name,unit,threshold FROM products ORDER BY id DESC').all()
     const index=new Map(products.map(p=>[p.id,{...p,lots:[],available:0}]))
     const lots=db.prepare(`SELECT l.id,l.product,l.code,l.expiry,l.supplier,s.name AS source,
       SUM(m.delta) AS quantity,MAX(m.id) AS version FROM lots l
@@ -69,7 +69,7 @@ export function inventory(db,{transaction,check,field,date}){
       p.lots.push({...row,expired,soon:!!row.expiry&&!expired&&row.expiry<=soon})
       if(!expired)p.available+=row.quantity
     }
-    const suppliers=db.prepare('SELECT id,name,contact FROM suppliers ORDER BY slug').all()
+    const suppliers=db.prepare('SELECT id,name,contact FROM suppliers ORDER BY id DESC').all()
     const moves=db.prepare(`SELECT m.*,p.name,p.unit,l.code FROM stock_moves m
       JOIN lots l ON m.lot=l.id JOIN products p ON p.id=l.product ORDER BY m.id DESC LIMIT 100`).all()
     return {day,products:[...index.values()],suppliers,moves}

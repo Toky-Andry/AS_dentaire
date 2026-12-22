@@ -1,3 +1,4 @@
+import {ListOrder,orderRows,type Order} from './ListOrder'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {Receipt,Plus,X,Printer,RefreshCw} from 'lucide-react'
@@ -16,19 +17,20 @@ const message=(e:unknown)=>e instanceof Error?e.message:'Erreur locale'
 const blank=()=>({label:'',tooth:'',amount:''})
 const teeth=[...dental.permanent.flat(),...dental.primary.flat()]
 
-export function ReceiptContent({payment:p,total,clinic=defaultClinic}:{payment:Payment,total:number,clinic?:Clinic}){
+export function ReceiptContent({payment:p,total,currency='MGA',clinic=defaultClinic}:{payment:Payment,total:number,currency?:'EUR'|'MGA',clinic?:Clinic}){
   return <div className="voucher">
     <ClinicHeader clinic={clinic}/>
     <h2 id="receipt-title">Reçu de paiement nº {p.id}</h2>
     <small>Facture nº {p.invoice} · {date(p.created)}</small>
     <p>Patient · <strong>{p.name}</strong></p>
     <dl>
-      <dt>Montant de la facture</dt><dd>{money(total)}</dd>
-      <dt>Versements précédents</dt><dd>{money(total-p.balance-p.amount)}</dd>
-      <dt>Versement reçu</dt><dd><strong>{money(p.amount)}</strong></dd>
+      <dt>Montant de la facture</dt><dd>{money(total,currency)}</dd>
+      <dt>Versements précédents</dt><dd>{money(total-p.balance-p.amount,currency)}</dd>
+      <dt>Versement reçu</dt><dd><strong>{money(p.amount,currency)}</strong></dd>
       <dt>Mode de paiement</dt><dd>{p.method}</dd>
-      <dt>Solde après ce versement</dt><dd><strong className={p.balance>0?'due':undefined}>{money(p.balance)}</strong></dd>
+      <dt>Solde après ce versement</dt><dd><strong className={p.balance>0?'due':undefined}>{money(p.balance,currency)}</strong></dd>
     </dl>
+    {currency==='EUR'&&<small>Archive en euros · Lecture seule</small>}
     <div className="doc-footer">
       <small>Document de démonstration · Sans valeur comptable</small>
       <div className="doc-sign"><small>Le chirurgien-dentiste</small><strong>{doctorName(p.author)}</strong></div>
@@ -105,14 +107,15 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
   const [actsNote,setActsNote]=useState('')
   const [loadingActs,setLoadingActs]=useState(false)
   const [query,search]=useState('')
+  const [order,setOrder]=useState<Order>('recent')
   const [pending,filter]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
   const actsRequest=useRef(0)
   const total=lines.reduce((sum,l)=>sum+Number(l.amount),0)
   const due=mode==='create'?total:current?.balance??0
   const invalid=due<=0||Number(amount)>due||Number(amount)<0||!Number.isSafeInteger(Number(amount))
-  const visible=list?.filter(i=>(!pending||i.currency==='MGA'&&i.balance>0)&&
-    (i.name+' '+i.id).toLowerCase().includes(query.trim().toLowerCase()))
+  const visible=list&&orderRows(list.filter(i=>(!pending||i.currency==='MGA'&&i.balance>0)&&
+    (i.name+' '+i.id).toLowerCase().includes(query.trim().toLowerCase())),order)
   async function refresh(){
     fail('')
     try{setList(await api('invoices'))}
@@ -166,7 +169,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
           initialPayment:Number(amount)>0?{amount:Number(amount),method:fields.get('method')}:undefined,
           lines:lines.map(l=>({label:l.label,tooth:l.tooth?Number(l.tooth):null,amount:Number(l.amount)}))})
         setList(rows=>[created,...(rows??[])])
-        search('');filter(false)
+        search('');filter(false);setOrder('recent')
         if(created.payments.length)showPayment(created,created.payments[0])
         else setMode(undefined)
       }
@@ -180,7 +183,8 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
         <button className="primary" disabled={!patients.length||!list} onClick={openCreate}><Plus/>Nouvelle facture</button>
       </div>
       <div className="billFilters"><input type="search" aria-label="Rechercher une facture" placeholder="Patient ou numéro de facture" value={query} onChange={e=>search(e.target.value)}/>
-        <label><input type="checkbox" checked={pending} onChange={e=>filter(e.target.checked)}/>Soldes en Ariary à régler</label></div>
+        <label><input type="checkbox" checked={pending} onChange={e=>filter(e.target.checked)}/>Soldes en Ariary à régler</label>
+        <ListOrder label="Trier les factures" order={order} change={setOrder}/></div>
       {error&&!mode&&<p role="alert">{error}</p>}
       {!list&&!error&&<p>Chargement…</p>}
       {visible?.length===0&&<p>{patients.length?'Aucune facture pour cette sélection.':'Crée une fiche patient pour commencer.'}</p>}
@@ -192,10 +196,10 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
           {inv.currency==='MGA'&&inv.balance>0&&<button className="outline" onClick={()=>showPayment(inv)}>Ajouter un versement</button>}
         </div>
         <ul className="invoice-lines">{inv.lines.map((l,i)=><li key={i}>{l.label} {l.tooth?'· Dent '+l.tooth:''} · {money(l.amount,inv.currency)}</li>)}</ul>
-        <div className="balance"><span>Total {money(inv.total,inv.currency)}</span><span>Reçu {money(inv.paid,inv.currency)}</span><strong>Reste {money(inv.balance,inv.currency)}</strong></div>
+        <div className="balance"><span>Total {money(inv.total,inv.currency)}</span><span>Reçu {money(inv.paid,inv.currency)}</span><strong className={inv.balance>0?'due':undefined}>Reste {money(inv.balance,inv.currency)}</strong></div>
         {inv.currency==='EUR'&&<small>Archive en euros · Lecture seule</small>}
         {inv.payments.map(p=><div className="payment" key={p.id}>
-          <small>{date(p.created)} · {p.method} · {p.author}</small><b>{money(p.amount)}</b>
+          <small>{date(p.created)} · {p.method} · {p.author}</small><b>{money(p.amount,inv.currency)}</b>
           <button className="link" onClick={()=>showPayment(inv,p)}><Receipt/>Reçu nº {p.id}</button>
         </div>)}
       </section>)}
@@ -204,7 +208,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
       aria-labelledby={mode==='invoice'?'invoice-title':mode==='receipt'?'receipt-title':'bill-title'} onCancel={e=>{e.preventDefault();close()}}>
       {mode==='invoice'&&current?<><InvoiceContent invoice={current} clinic={clinic}/>
         <div className="actions no-print"><button onClick={close}>Fermer</button><button className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
-      </>:mode==='receipt'&&receipt&&current?<><ReceiptContent payment={receipt} total={current.total} clinic={clinic}/>
+      </>:mode==='receipt'&&receipt&&current?<><ReceiptContent payment={receipt} total={current.total} currency={current.currency} clinic={clinic}/>
         <div className="actions no-print"><button onClick={close}>Fermer</button><button className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
       </>:<>
         <div className="line"><Receipt/><h2 id="bill-title">{mode==='create'?'Nouvelle facture':'Enregistrer un versement'}</h2>

@@ -1,5 +1,5 @@
 {
-  "name": "as-dentaire",
+  "name": "e-nify",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,6 +7,9 @@
     "node": ">=24.13.0"
   },
   "scripts": {
+    "migrate": "node backend/recovery.mjs migrate",
+    "export-key": "node backend/recovery.mjs export",
+    "recover": "node backend/recovery.mjs recover",
     "build": "node build.mjs",
     "check": "tsc --noEmit",
     "start": "node server.mjs --desktop",
@@ -16,6 +19,7 @@
     "pretest": "node build.mjs"
   },
   "dependencies": {
+    "better-sqlite3-multiple-ciphers": "13.2.0",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -27,4 +31,3 @@
     "typescript": "5.9.3"
   }
 }
-

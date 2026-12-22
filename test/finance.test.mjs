@@ -52,3 +52,37 @@ test('Validation des dépenses et de la période',t=>{
   assert.throws(()=>db.finance('2024-13'),InputError)
   assert.equal(db.finance('2024-02').entries.length,0)
 })
+
+test('Journal sur le pilote chiffré, factures et patients du plus récent au plus ancien',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'enify-finance-'))
+  const file=join(dir,'test.sqlite')
+  const db=openStore(file,dir)
+  t.after(()=>{db.close();rmSync(dir,{recursive:true})})
+  assert.deepEqual(db.finance('2026-12').entries,[])
+  const first=db.savePatient({name:'Alice',phone:''})
+  const second=db.savePatient({name:'Zara',phone:''})
+  const third=db.savePatient({name:'Emma',phone:''})
+  db.savePatient({id:first,name:'Alice Exemple',phone:''})
+  assert.deepEqual(db.state('2026-12-22').patients.map(p=>p.id),[third,second,first])
+  for(const patient of [first,second]){
+    db.invoice({patient,currency:'MGA',lines:[{label:'Acte',amount:10000}],initialPayment:{amount:4000,method:'MVola'}},'Test')
+  }
+  const bills=db.invoices()
+  assert.deepEqual(bills.map(b=>b.patient),[second,first])
+  const month=new Date(Date.parse(bills[0].payments[0].created)+10800000).toISOString().slice(0,7)
+  assert.deepEqual(db.finance(month).entries.map(e=>e.amount),[4000,4000])
+  const {id}=db.expense(expense,'Test')
+  assert.equal(db.finance('2024-02').entries[0].amount,7500)
+  db.cancelExpense({id},'Test')
+  assert.equal(db.finance('2024-02').entries[0].cancelledBy,'Test')
+})
+
+test('Les tris par ancienneté et par nom préservent la liste originale',async()=>{
+  await build({entryPoints:['src/ListOrder.tsx'],outfile:'dist/test-order.mjs',bundle:true,platform:'node',format:'esm',packages:'external'})
+  const {orderRows}=await import('../dist/test-order.mjs')
+  const rows=[{id:3,name:'Éva'},{id:2,name:'Zoé'},{id:1,name:'Alice'}]
+  const ids=order=>orderRows(rows,order).map(row=>row.id)
+  assert.deepEqual(ids('oldest'),[1,2,3])
+  assert.deepEqual(ids('name'),[1,3,2])
+  assert.deepEqual(ids('recent'),[3,2,1])
+})

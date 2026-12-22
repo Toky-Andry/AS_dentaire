@@ -9,7 +9,7 @@ const admin={login:'Admin',password:'exemple fictif de test'}
 const staff={login:'Ana',password:'mot de passe de test',role:'Assistant'}
 async function client(t,demo=false,store=openStore(':memory:')){
   const server=createApp(store,0,demo)
-  t.after(()=>server.close())
+  t.after(()=>new Promise(resolve=>server.close(resolve)))
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
   const html=await (await fetch(origin)).text()
@@ -63,6 +63,18 @@ test('Nom affiché du compte repris sur les factures, reçus, ordonnances et con
   assert.equal(note.author,'Dr Rasoa')
   const [rx]=await (await request('prescriptions',key,{patient:1,lines:[{drug:'Paracétamol',presentation:'',dosage:'1 comprimé',duration:'1 jour'}]})).json()
   assert.equal(rx.author,'Dr Rasoa')
+  const data={patient:1,id:rx.id,reason:'Doublon',author:'Faux nom',cancelledAt:'hier'}
+  await request('accounts',root,staff)
+  const assistant=await login('login',staff)
+  assert.equal((await request('prescriptions/delete',root,data)).status,404)
+  assert.equal((await request('prescriptions/cancel','',data)).status,401)
+  assert.equal((await request('prescriptions/cancel',assistant,data)).status,403)
+  const [cancelled]=await (await request('prescriptions/cancel',root,data)).json()
+  assert.equal(cancelled.author,'Dr Rasoa')
+  assert.equal(cancelled.cancelledBy,'Dr Rakoto')
+  assert.ok(Number.isFinite(Date.parse(cancelled.cancelledAt)))
+  assert.equal((await request('prescriptions/cancel',key,data)).status,400)
+  assert.deepEqual(await (await request('prescriptions?patient=1',key)).json(),[cancelled])
 })
 
 test('Modification du nom affiché réservée au dentiste',async t=>{
@@ -187,7 +199,7 @@ test('Sauvegardes accessibles uniquement au dentiste',async t=>{
   const {join}=await import('node:path')
   const {tmpdir}=await import('node:os')
   const dir=mkdtempSync(join(tmpdir(),'asd-api-'))
-  const store=openStore(':memory:',dir)
+  const store=openStore(join(dir,'test.sqlite'),dir)
   const request=await client(t,false,store)
   t.after(()=>rmSync(dir,{recursive:true}))
   const root=await (await request('setup','',admin)).json()

@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite'
+import {existsSync} from 'node:fs'
+import {keysFor,connect} from './protected.mjs'
 import {createBackups} from './backups.mjs'
 import { inventory } from './inventory.mjs'
 import { accounts } from './auth.mjs'
@@ -20,7 +21,8 @@ function date(value) {
   return value
 }
 export function openStore(file,backupRoot) {
-  const db = new DatabaseSync(file)
+  const keys=backupRoot?keysFor(backupRoot,!existsSync(file)):null
+  const db=keys?connect(file,keys.database):new (process.getBuiltinModule('node:sqlite').DatabaseSync)(file)
   db.exec(`
     PRAGMA foreign_keys=ON;
     PRAGMA busy_timeout=3000;
@@ -65,6 +67,11 @@ export function openStore(file,backupRoot) {
       author TEXT NOT NULL, created TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS patient_prescriptions ON prescriptions(patient,id);
+    CREATE TABLE IF NOT EXISTS prescription_cancellations (
+      prescription INTEGER PRIMARY KEY REFERENCES prescriptions(id),
+      reason TEXT NOT NULL CHECK(length(trim(reason)) BETWEEN 1 AND 300),
+      author TEXT NOT NULL, account INTEGER REFERENCES accounts(id), created TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS prescription_lines (
       prescription INTEGER NOT NULL REFERENCES prescriptions(id),
       position INTEGER NOT NULL, drug TEXT NOT NULL, dosage TEXT NOT NULL, duration TEXT NOT NULL,
@@ -179,7 +186,9 @@ export function openStore(file,backupRoot) {
   }
   function prescriptionList(patient){
     check(patientExists(patient),'Patient introuvable')
-    const rows=db.prepare('SELECT * FROM prescriptions WHERE patient=? ORDER BY id DESC').all(patient)
+    const rows=db.prepare(`SELECT p.*,c.created AS cancelledAt,c.author AS cancelledBy,c.reason AS cancelReason
+      FROM prescriptions p LEFT JOIN prescription_cancellations c ON c.prescription=p.id
+      WHERE p.patient=? ORDER BY p.id DESC`).all(patient)
     const lines=db.prepare(`SELECT l.prescription,l.drug,l.presentation,l.dosage,l.duration FROM prescription_lines l
       JOIN prescriptions p ON p.id=l.prescription WHERE p.patient=? ORDER BY l.prescription,l.position`).all(patient)
     const grouped=new Map(rows.map(r=>[r.id,[]]))
@@ -255,17 +264,21 @@ export function openStore(file,backupRoot) {
         return prescriptionList(patient)
       })
     },
-    prescriptionDelete({id,patient}){
+    cancelPrescription({id,patient,reason},author,account=null){
       check(patientExists(patient),'Patient introuvable')
-      check(Number.isSafeInteger(id)&&db.prepare('SELECT id FROM prescriptions WHERE id=? AND patient=?').get(id,patient),'Ordonnance introuvable')
+      check(Number.isSafeInteger(id),'Ordonnance introuvable')
+      check(typeof reason==='string'&&reason.trim()&&reason.length<=300&&!reason.includes('\0'),'Indiquez un motif de 1 à 300 caractères.')
       return transaction(()=>{
-        db.prepare('DELETE FROM prescription_lines WHERE prescription=?').run(id)
-        db.prepare('DELETE FROM prescriptions WHERE id=? AND patient=?').run(id,patient)
+        check(db.prepare('SELECT 1 FROM prescriptions WHERE id=? AND patient=?').get(id,patient),'Ordonnance introuvable')
+        const result=db.prepare(`INSERT INTO prescription_cancellations(prescription,reason,author,account,created)
+          VALUES(?,?,?,?,?) ON CONFLICT(prescription) DO NOTHING`)
+          .run(id,reason.trim(),field(author,80),account,new Date().toISOString())
+        check(result.changes===1,'Cette ordonnance est déjà annulée.')
         return prescriptionList(patient)
       })
     },
     stock: inventory(db,{transaction,check,field,date}),
-    backups: backupRoot?createBackups(db,backupRoot):null,
+    backups: backupRoot?createBackups(db,backupRoot,keys):null,
     accounts: accounts(db),
     finance(month){
       check(typeof month==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month),'Mois invalide')
@@ -277,13 +290,13 @@ export function openStore(file,backupRoot) {
           p.author, p.created, NULL AS cancelled, NULL AS cancelledBy
         FROM payments p JOIN invoices i ON i.id=p.invoice
         WHERE i.currency='MGA'
-          AND p.created>=strftime('%Y-%m-%dT%H:%M:%fZ',?1,'-3 hours')
-          AND p.created<strftime('%Y-%m-%dT%H:%M:%fZ',?1,'+1 month','-3 hours')
+          AND p.created>=strftime('%Y-%m-%dT%H:%M:%fZ',:start,'-3 hours')
+          AND p.created<strftime('%Y-%m-%dT%H:%M:%fZ',:start,'+1 month','-3 hours')
         UNION ALL
         SELECT id,day,'expense',label,category,amount,author,created,cancelled,cancelledBy
-        FROM expenses WHERE day>=?1 AND day<date(?1,'+1 month')
+        FROM expenses WHERE day>=:start AND day<date(:start,'+1 month')
         ORDER BY day DESC,created DESC,id DESC
-      `).all({'?1':start})
+      `).all({start})
       return {month,entries}
     },
     expense({day,amount,label,category},author){
@@ -303,7 +316,7 @@ export function openStore(file,backupRoot) {
       return {id}
     },
     clinic(){
-      return db.prepare('SELECT name,address,phone FROM clinic WHERE id=1').get() ?? {name:'AS Dentaire',address:'',phone:''}
+      return db.prepare('SELECT name,address,phone FROM clinic WHERE id=1').get() ?? {name:'Cabinet dentaire',address:'',phone:''}
     },
     saveClinic(data){
       check(data&&typeof data==='object','Données invalides')
@@ -321,7 +334,7 @@ export function openStore(file,backupRoot) {
     },
     close: () => db.close(),
     state(day) {
-      const patients = db.prepare('SELECT * FROM patients ORDER BY name COLLATE NOCASE').all()
+      const patients = db.prepare('SELECT * FROM patients ORDER BY id DESC').all()
       const visits = db.prepare('SELECT v.*,p.name,p.phone FROM visits v JOIN patients p ON v.patient=p.id WHERE day=? ORDER BY start,id').all(date(day))
       const upcoming = db.prepare(`
         SELECT v.*, p.name, p.phone FROM visits v JOIN patients p ON v.patient=p.id

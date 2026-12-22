@@ -23,7 +23,7 @@ test('Archives locales, restauration isolée, refus des fichiers altérés et cl
   await b.automatic()
   assert.equal((await b.list()).names.length,2)
   const {copy}=await b.restore(names[0])
-  const restored=openStore(join(dir,'restored',copy))
+  const restored=openStore(join(dir,'restored',copy),dir)
   try{assert.deepEqual(restored.stock.snapshot().products.map(p=>p.name),['Test A'])}
   finally{restored.close()}
   assert.equal(db.stock.snapshot().products.length,2)
@@ -34,7 +34,51 @@ test('Archives locales, restauration isolée, refus des fichiers altérés et cl
   bytes[20]^=1
   writeFileSync(path,bytes)
   await assert.rejects(b.restore(names[0]))
-  unlinkSync(join(dir,'backup.key'))
-  await assert.rejects(b.save())
-  assert.equal((await b.list()).lastError,true)
+  unlinkSync(join(dir,'cabinet.dpapi'))
+  assert.throws(()=>openStore(join(dir,'test.sqlite'),dir),/absente/)
+})
+import {migrate,recover,exportKey} from '../backend/recovery.mjs'
+import {DatabaseSync} from 'node:sqlite'
+import {randomBytes} from 'node:crypto'
+
+test('Migration, ouverture protégée et récupération portable sans la clé Windows initiale',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'asd-migrate-'))
+  t.after(()=>rmSync(dir,{recursive:true}))
+  const file=join(dir,'prototype.sqlite')
+  const db=openStore(file)
+  const account=await db.accounts.create({login:'doctor',password:'exemple fictif de test'},true)
+  const patient=db.savePatient({name:'Patient Essai',phone:''})
+  db.invoice({patient,currency:'MGA',lines:[{label:'Acte',amount:1000}],initialPayment:{amount:300,method:'MVola'}},'Test')
+  db.close()
+  const old=randomBytes(32)
+  writeFileSync(join(dir,'backup.key'),old)
+  const name=await migrate(dir)
+  assert.equal(readFileSync(file).includes('Patient Essai'),false)
+  const plain=new DatabaseSync(file,{readOnly:true})
+  try{assert.throws(()=>plain.prepare('SELECT * FROM patients').all())}finally{plain.close()}
+  const exported=join(dir,'export.key')
+  exportKey(dir,exported)
+  assert.deepEqual(readFileSync(exported),old)
+  assert.throws(()=>exportKey(dir,exported))
+  const secure=openStore(file,dir)
+  let snapshot
+  try{
+    assert.equal(secure.invoices()[0].balance,700)
+    assert.equal((await secure.accounts.verify({login:'doctor',password:'exemple fictif de test'})).id,account.id)
+    secure.savePatient({name:'Deuxième patient',phone:''})
+    snapshot=await secure.backups.save()
+  }finally{secure.close()}
+  const archive=join(dir,'backups',snapshot)
+  const dest=join(dir,'recovered')
+  await assert.rejects(recover(archive,exported,dir))
+  const wrong=join(dir,'wrong.key')
+  writeFileSync(wrong,randomBytes(32))
+  await assert.rejects(recover(archive,wrong,join(dir,'failed')))
+  await recover(archive,exported,dest)
+  const restored=openStore(join(dest,'prototype.sqlite'),dest)
+  try{
+    assert.equal(restored.state('2026-12-22').patients.length,2)
+    assert.equal(restored.invoices()[0].balance,700)
+  }finally{restored.close()}
+  assert.ok(name.endsWith('.asd'))
 })

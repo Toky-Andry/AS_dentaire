@@ -2,18 +2,19 @@ import {createServer} from 'node:http'
 import {readFileSync, mkdirSync, existsSync} from 'node:fs'
 import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
+import {reservePort} from './backend/port.mjs'
 import {openStore, InputError} from './backend/store.mjs'
 import {sessions, AccessError} from './backend/auth.mjs'
 
-export function createApp(store, port=0, demo=false) {
+export function createApp(store, port=0, demo=false, server=createServer()) {
   const token=randomUUID()
   const auth=sessions(store.accounts)
   const assets = {
     '/app.js':['text/javascript',readFileSync('dist/app.js')],
     '/app.css':['text/css',readFileSync('dist/app.css')],
-    '/':['text/html',`<!doctype html><html lang="fr" data-demo="${demo}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="session" content="${token}"><title>AS Dentaire</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head><body><div id="root"></div></body></html>`]
+    '/':['text/html',`<!doctype html><html lang="fr" data-demo="${demo}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="session" content="${token}"><title>e-Nify</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head><body><div id="root"></div></body></html>`]
   }
-  const server=createServer(async(req,res)=>{
+  server.on('request',async(req,res)=>{
     const reply=(code,data,type='application/json')=>{
       res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
       res.end(type==='application/json'?JSON.stringify(data):data)
@@ -121,9 +122,9 @@ export function createApp(store, port=0, demo=false) {
         case '/prescriptions':
           if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
           return reply(200,store.prescription(data,actor))
-        case '/prescriptions/delete':
+        case '/prescriptions/cancel':
           if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé au dentiste.'})
-          return reply(200,store.prescriptionDelete(data))
+          return reply(200,store.cancelPrescription(data,actor,demo?null:user.id))
         case '/patients': return reply(200,{id:store.savePatient(data)})
         case '/visits': return reply(200,{id:store.book(data)})
         case '/status': store.status(data); return reply(200,{})
@@ -138,11 +139,13 @@ export function createApp(store, port=0, demo=false) {
   let interval
   const run=()=>store.backups.automatic().catch(()=>console.error('Échec de la sauvegarde automatique.'))
   if(store.backups&&!demo){
-    server.once('listening',()=>{
+    const schedule=()=>{
       void run()
       interval=setInterval(run,2*60*60*1000)
       interval.unref()
-    })
+    }
+    if(server.listening)schedule()
+    else server.once('listening',schedule)
   }
   server.on('close',()=>{
     clearInterval(interval)
@@ -150,22 +153,47 @@ export function createApp(store, port=0, demo=false) {
     if(pending)pending.then(()=>store.close(),()=>store.close())
     else store.close()
   })
-  return server.listen(port,'127.0.0.1')
+  return server.listening?server:server.listen(port,'127.0.0.1')
+}
+
+export async function startLocal(open,port=47821){
+  const server=await reservePort(port)
+  let store
+  try{
+    store=open()
+    return createApp(store,port,false,server)
+  }catch(error){
+    server.close()
+    store?.close()
+    throw error
+  }
 }
 
 if(import.meta.main){
-  mkdirSync('data',{recursive:true})
-  const server=createApp(openStore('data/prototype.sqlite','data'),47821)
-  launch(server)
+  try{
+    const server=await startLocal(()=>{
+      mkdirSync('data',{recursive:true})
+      if(existsSync('data/prototype.sqlite')&&!existsSync('data/cabinet.dpapi')){
+        throw Error('Clé Windows absente. Pour une ancienne base en clair, arrêtez le serveur, sauvegardez data et lancez npm run migrate. Pour une base déjà chiffrée, récupérez la clé ou restaurez une archive.')
+      }
+      return openStore('data/prototype.sqlite','data')
+    })
+    launch(server)
+  }catch(e){
+    console.error('Ouverture impossible.',e.message)
+    process.exitCode=1
+  }
 }
 
 export function launch(server){
-  server.on('listening',()=>{
+  const ready=()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('AS Dentaire — '+url+' — Ctrl+C pour arrêter')
+    console.log('e-Nify — '+url+' — Ctrl+C pour arrêter')
     if(process.argv.includes('--desktop')){
       const edge=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles].map(root=>root+'/Microsoft/Edge/Application/msedge.exe').find(p=>existsSync(p))
       if(edge) spawn(edge,['--app='+url],{stdio:'ignore'})
     }
-  })
+  }
+  if(server.listening)ready()
+  else server.once('listening',ready)
 }

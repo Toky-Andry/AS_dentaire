@@ -1,3 +1,4 @@
+import {ListOrder,orderRows,type Order} from './ListOrder'
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
 import {createPortal} from 'react-dom'
@@ -57,6 +58,7 @@ function App({user,logout}:Session){
     fail('')
   }
   const [state,setState]=useState<State>({patients:[],visits:[],upcoming:[]})
+  const [order,setOrder]=useState<Order>('recent')
   const [query,search]=useState('')
   const [modal,show]=useState<'patient'|'visit'|null>(null)
   const [record,viewRecord]=useState<Patient>()
@@ -74,7 +76,7 @@ function App({user,logout}:Session){
     try{
       const result=await api('state?day='+date)
       if(version===generation.current){setState(result);setReady(true)}
-    }catch{if(version===generation.current){setReady(false);fail('Service local indisponible. Relance AS Dentaire puis actualise la fenêtre.')}}
+    }catch{if(version===generation.current){setReady(false);fail('Service local indisponible. Relance e-Nify puis actualise la fenêtre.')}}
   }
   useEffect(()=>{setReady(false);fail('');void refresh(day)},[day])
   useEffect(()=>{api('clinic').then(setClinic).catch(()=>{})},[])
@@ -93,7 +95,7 @@ function App({user,logout}:Session){
       await api(path,data)
       show(null)
       if(path==='visits') {go('agenda',String(data.day))}
-      if(path==='patients') {search('');navigate('patients')}
+      if(path==='patients') {setOrder('recent');search('');navigate('patients')}
       if(path!=='visits'||data.day===day) await refresh(day)
     }catch(e){fail(e instanceof Error?e.message:'Erreur locale')}
     finally{lock(false)}
@@ -107,12 +109,12 @@ function App({user,logout}:Session){
   }
   const active=visits.filter(v=>v.status!=='Annulé')
   const visible=waiting?active.filter(v=>['En attente','En consultation'].includes(v.status)):visits
-  const filtered=patients.filter(p=>normalize(p.name+' '+p.phone+' '+p.id).includes(normalize(query)))
+  const filtered=orderRows(patients.filter(p=>normalize(p.name+' '+p.phone+' '+p.id).includes(normalize(query))),order)
   const addPatient=<button disabled={!ready} className="primary" onClick={()=>open('patient')}><UserPlus/>Nouveau patient</button>
   const addVisit=<button disabled={!ready} className="primary" onClick={()=>open('visit')}><Plus/>Rendez-vous</button>
   return <>
     <aside>
-      <div className="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 8C8 1 3 12 8 21S11 35 14 35C18 35 16 23 20 23S22 35 26 35C29 35 27 30 32 21S32 1 20 8Z"/><path d="M15 6Q20 11 25 11"/></svg>AS Dentaire</div>
+      <div className="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 8C8 1 3 12 8 21S11 35 14 35C18 35 16 23 20 23S22 35 26 35C29 35 27 30 32 21S32 1 20 8Z"/><path d="M15 6Q20 11 25 11"/></svg>e-Nify</div>
       <small>CABINET</small>
       <button className={screen==='home'?'selected':''} onClick={()=>go('home')}><LayoutDashboard/>Tableau de bord</button>
       <button className={screen==='agenda'?'selected':''} onClick={()=>go('agenda',day)}><CalendarDays/>Agenda</button>
@@ -136,7 +138,8 @@ function App({user,logout}:Session){
       {screen==='stock'&&canStock?<Stock admin={canManage}/>:screen==='finance'&&canManage?<Finance/>:screen==='backups'&&user?.role==='Dentiste'?<Backups/>:screen==='team'&&user?.role==='Dentiste'?<Team/>:screen==='settings'&&canManage?<ClinicSettings clinic={clinic} saved={setClinic}/>:ready&&(screen==='billing'?<Billing patients={patients} clinic={clinic}/>:screen==='home'?<Dashboard state={state} busy={busy} openAgenda={date=>go('agenda',date||today())}
         waiting={()=>go('waiting')} openPatients={()=>navigate('patients')} add={()=>open(patients.length?'visit':'patient')}
         change={(id,status)=>void save('status',{id,status})}/>:patientsPage?<article>
-        <div className="line"><Search/><input type="search" placeholder="Nom, téléphone ou numéro de dossier" aria-label="Rechercher un patient" value={query} onChange={e=>search(e.target.value)}/><small>{filtered.length} résultat(s)</small></div>
+        <div className="line patient-search"><Search/><input type="search" placeholder="Nom, téléphone ou numéro de dossier" aria-label="Rechercher un patient" value={query} onChange={e=>search(e.target.value)}/><small>{filtered.length} résultat{filtered.length===1?'':'s'}</small>
+          <ListOrder label="Trier les patients" order={order} change={setOrder}/></div>
         {filtered.length===0&&<div className="empty"><Users/><h2>{patients.length?'Aucun résultat':'Ajoute ton premier patient'}</h2>{!patients.length&&addPatient}</div>}
         {filtered.map(p=><div className="row" key={p.id}><span className="avatar">{p.name[0].toUpperCase()}</span><div className="grow"><strong>{p.name}</strong><small>Dossier #{p.id} · {p.phone||'Sans téléphone'}</small></div>
           {(!user||user.role==='Dentiste')&&<button className="link" onClick={()=>viewRecord(p)}>Dossier médical</button>}

@@ -15,7 +15,7 @@ test('Paramètres du cabinet : valeurs par défaut, validation et persistance',t
   const path=join(dir,'test.sqlite')
   t.after(()=>rmSync(dir,{recursive:true}))
   const db=openStore(path)
-  assert.deepEqual({...db.clinic()},{name:'AS Dentaire',address:'',phone:''})
+  assert.deepEqual({...db.clinic()},{name:'Cabinet dentaire',address:'',phone:''})
   for(const data of [{name:''},{name:'A'},{name:'x'.repeat(101)},{name:'Cabinet',phone:'abc'},{name:'Cabinet',phone:'123'},{name:'Cabinet',address:'x'.repeat(301)}]){
     assert.throws(()=>db.saveClinic(data),InputError)
   }
@@ -32,9 +32,9 @@ test('Paramètres du cabinet : valeurs par défaut, validation et persistance',t
 test('En-tête des documents et modification réservée à l’administrateur',async t=>{
   await build({entryPoints:['src/Clinic.tsx'],outfile:'dist/test-clinic.mjs',bundle:true,platform:'node',format:'esm',packages:'external'})
   const {ClinicHeader,defaultClinic}=await import('../dist/test-clinic.mjs')
-  assert.equal(defaultClinic.name,'AS Dentaire')
+  assert.equal(defaultClinic.name,'Cabinet dentaire')
   const plain=renderToStaticMarkup(createElement(ClinicHeader,{}))
-  assert.match(plain,/AS Dentaire/)
+  assert.match(plain,/Cabinet dentaire/)
   const view=renderToStaticMarkup(createElement(ClinicHeader,{clinic:{name:'Cabinet Fictif',address:'1 rue Test',phone:'020 00 000 00'}}))
   assert.match(view,/Cabinet Fictif/)
   assert.match(view,/1 rue Test/)
@@ -49,7 +49,7 @@ test('En-tête des documents et modification réservée à l’administrateur',a
   const post=(path,data,h=headers)=>fetch(origin+path,{method:'POST',headers:h,body:JSON.stringify(data)})
   const login=await post('/setup',{login:'admin',password:'phrase de test uniquement'})
   headers.authorization='Bearer '+(await login.json()).key
-  assert.equal((await (await fetch(origin+'/clinic',{headers})).json()).name,'AS Dentaire')
+  assert.equal((await (await fetch(origin+'/clinic',{headers})).json()).name,'Cabinet dentaire')
   assert.equal((await post('/clinic',{name:'Cabinet Fictif',address:'',phone:''})).status,200)
   assert.equal((await post('/clinic',{name:''})).status,400)
   assert.equal((await (await fetch(origin+'/clinic',{headers})).json()).name,'Cabinet Fictif')

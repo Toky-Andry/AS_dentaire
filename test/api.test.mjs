@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-import {createApp} from '../server.mjs'
+import {createApp,startLocal} from '../server.mjs'
 import {openStore} from '../backend/store.mjs'
 
 test('API locale, protection de session et réservation',async t=>{
@@ -10,6 +10,7 @@ test('API locale, protection de session et réservation',async t=>{
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
   const html=await (await fetch(origin)).text()
+  assert.ok(html.includes('<title>e-Nify</title>'))
   const token=html.match(/name="session" content="([^"]+)"/)[1]
   const headers={origin,'x-session':token}
   const post=(path,data)=>fetch(origin+path,{method:'POST',headers,body:JSON.stringify(data)})
@@ -33,4 +34,20 @@ test('API locale, protection de session et réservation',async t=>{
   assert.equal(updated.balance,48000)
   assert.equal(updated.payments[0].author,'admin')
   assert.equal((await post('/invoices/status',{id:invoice.id,status:'Payée'})).status,404)
+})
+
+test('Un deuxième lancement laisse la base fermée et le serveur initial accessible',async t=>{
+  const server=await startLocal(()=>openStore(':memory:'),0)
+  const port=server.address().port
+  let opened=false
+  await assert.rejects(startLocal(()=>{opened=true;return openStore(':memory:')},port),e=>
+    e.cause?.code==='EADDRINUSE'&&e.message.includes('Ctrl+C'))
+  assert.equal(opened,false)
+  const url='http://127.0.0.1:'+port
+  assert.equal((await fetch(url)).status,200)
+  await new Promise(resolve=>server.close(resolve))
+  await assert.rejects(startLocal(()=>{throw Error('Base indisponible')},port),/Base indisponible/)
+  const restarted=await startLocal(()=>openStore(':memory:'),port)
+  t.after(()=>restarted.close())
+  assert.equal((await fetch(url)).status,200)
 })

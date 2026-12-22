@@ -104,7 +104,7 @@ export function Access({children}:{children:(session:Session)=>ReactNode}){
   }
   return <div className="access">
     <article>
-      <div className="brand"><ShieldCheck/>AS Dentaire</div>
+      <div className="brand"><ShieldCheck/>e-Nify</div>
       {mode==='loading'?<p>Ouverture du cabinet…</p>:<>
         <h1>{setup?'Configurer le cabinet':'Connexion'}</h1>
         <p>{setup?'Crée le compte du dentiste. Il gère tout le cabinet : dossier médical, ordonnances, facturation, finances, stocks, comptes et paramètres. Conserve tes identifiants, la récupération du mot de passe n’est pas disponible.':'Saisis tes identifiants pour ouvrir ton espace de travail.'}</p>

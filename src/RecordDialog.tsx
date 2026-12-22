@@ -1,6 +1,6 @@
 import {useState,useEffect,useRef,type FormEvent} from 'react'
 import {createPortal} from 'react-dom'
-import {X,Plus,ClipboardList,Pill,Printer,Trash2} from 'lucide-react'
+import {X,Plus,ClipboardList,Pill,Printer,Ban} from 'lucide-react'
 import {api} from './Access'
 import {Odontogram,toothHistory,currentStates,toothStates,type RecordEntry,type ToothEvent,type HistoryItem} from './Odontogram'
 import {PrescriptionLineFields,type RxLine} from './PrescriptionFields'
@@ -9,7 +9,61 @@ import {EditableChoice} from './ProductFields'
 import {ClinicHeader,doctorName,defaultClinic,type Clinic} from './Clinic'
 
 type Props={patient:{id:number,name:string},clinic?:Clinic,close:()=>void}
-type Prescription={id:number,patient:number,author:string,created:string,lines:RxLine[]}
+type Prescription={id:number,patient:number,author:string,created:string,lines:RxLine[],
+  cancelledAt:string|null,cancelledBy:string|null,cancelReason:string|null}
+
+export function CancellationNotice({rx}:{rx:Prescription}){
+  if(!rx.cancelledAt)return null
+  return <div className="rx-cancelled">
+    <strong>Ordonnance annulée · Ne pas délivrer</strong>
+    <div>Le {new Date(rx.cancelledAt).toLocaleString('fr-FR',{timeZone:'Indian/Antananarivo'})} par {rx.cancelledBy}</div>
+    <div>Motif — {rx.cancelReason}</div>
+  </div>
+}
+
+export function PrescriptionSheet({printRx,patient,clinic=defaultClinic}:Pick<Props,'patient'|'clinic'>&{printRx:Prescription}){
+  return <>
+      <div className="line"><Pill/><h2 id="sheet-title">Ordonnance nº {printRx.id}</h2></div>
+      <ClinicHeader clinic={clinic}/>
+      <p>Patient : <strong>{patient.name}</strong> · Dossier nº {patient.id}</p>
+      <small>{new Date(printRx.created).toLocaleString('fr-FR')} · {printRx.author}</small>
+      <CancellationNotice rx={printRx}/>
+      <ol>{printRx.lines.map((line,i)=><li key={i}>{printRx.cancelledAt&&<strong>ANNULÉE · </strong>}<b>{line.drug}</b>{line.presentation&&<> ({line.presentation})</>}<br/>{line.dosage} — {line.duration}</li>)}</ol>
+      <div className="doc-footer">
+        <p className="no-print"><small>Prototype d’essai. Ne pas utiliser pour une vraie prescription.</small></p>
+        {!printRx.cancelledAt&&<div className="doc-sign"><small>Le chirurgien-dentiste</small><strong>{doctorName(printRx.author)}</strong></div>}
+      </div>
+  </>
+}
+
+function CancelPrescription({rx,patient,close,saved}:{rx:Prescription,patient:Props['patient'],close:()=>void,saved:(list:Prescription[])=>void}){
+  const modal=useRef<HTMLDialogElement>(null)
+  const [reason,setReason]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [error,fail]=useState('')
+  useEffect(()=>{modal.current?.showModal()},[])
+  async function submit(e:FormEvent){
+    e.preventDefault()
+    if(busy||!reason.trim())return
+    setBusy(true)
+    try{
+      saved(await api('prescriptions/cancel',{patient:patient.id,id:rx.id,reason}))
+    }catch(e){fail(e instanceof Error?e.message:'Annulation impossible');setBusy(false)}
+  }
+  return <dialog ref={modal} className="rx-confirm" aria-labelledby="cancel-title" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
+    <h2 id="cancel-title">Annuler l’ordonnance nº {rx.id} ?</h2>
+    <p><strong>{patient.name}</strong> · {new Date(rx.created).toLocaleDateString('fr-FR')}</p>
+    <p>Cette annulation est définitive. L’original et le motif resteront visibles dans le dossier et sur les réimpressions.</p>
+    <form onSubmit={submit}>
+      <label>Motif de l’annulation<textarea autoFocus required maxLength={300} rows={3} disabled={busy} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      {error&&<p role="alert">{error}</p>}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={close}>Retour</button>
+        <button className="rx-confirm-button" disabled={busy||!reason.trim()}>Confirmer l’annulation</button>
+      </div>
+    </form>
+  </dialog>
+}
 const blankRx=():RxLine=>({drug:'',presentation:'',dosage:'',duration:''})
 
 function ToothLog({items}:{items:HistoryItem[]}){
@@ -35,6 +89,7 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
   const [rxList,setRx]=useState<Prescription[]>()
   const [rxEdit,setRxEdit]=useState(false)
   const [rxDraft,setRxDraft]=useState<RxLine[]>([blankRx()])
+  const [cancelling,setCancelling]=useState<Prescription>()
   const [printRx,setPrint]=useState<Prescription>()
   const [filter,setFilter]=useState('')
   const latest=entries?.[0]
@@ -115,13 +170,15 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
     }catch(e){fail(e instanceof Error?e.message:'Enregistrement impossible')}
     finally{setBusy(false)}
   }
-  async function deleteRx(rx:Prescription){
-    if(!confirm('Supprimer cette ordonnance ? Cette action est définitive.')) return
+  async function printCurrent(id:number){
     setBusy(true);fail('')
     try{
-      setRx(await api('prescriptions/delete',{id:rx.id,patient:patient.id}))
-      if(printRx?.id===rx.id) setPrint(undefined)
-    }catch(e){fail(e instanceof Error?e.message:'Suppression impossible')}
+      const list:Prescription[]=await api('prescriptions?patient='+patient.id)
+      setRx(list)
+      const current=list.find(rx=>rx.id===id)
+      if(!current)throw Error('Ordonnance introuvable')
+      setPrint(current)
+    }catch(e){fail(e instanceof Error?e.message:'Impression impossible')}
     finally{setBusy(false)}
   }
   return <>
@@ -178,13 +235,14 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
       <h3>Ordonnances ({visibleRx.length}{query&&visibleRx.length!==(rxList?.length??0)?` sur ${rxList?.length??0}`:''})</h3>
       {rxEdit
         ? <form className="rx-form" onSubmit={saveRx}>
+            <small>La présentation indique la forme et le conditionnement. La posologie précise la dose et la fréquence des prises. Chaque champ accepte une saisie libre.</small>
             {rxDraft.map((line,i)=><div key={i} className="rx-line">
               <PrescriptionLineFields line={line} change={(key,value)=>changeRx(i,key,value)}/>
-              <button type="button" aria-label="Retirer ce médicament" disabled={rxDraft.length===1}
+              <button type="button" aria-label={'Retirer le médicament nº '+(i+1)} disabled={rxDraft.length===1}
                 onClick={()=>setRxDraft(list=>list.filter((_,index)=>index!==i))}><X/></button>
             </div>)}
             <button type="button" className="outline" onClick={()=>setRxDraft(list=>[...list,blankRx()])}><Plus/>Ajouter un médicament</button>
-            <small>Présentation : la forme et le volume, par exemple « sirop 100 ml » ou « bain de bouche 200 ml ». Posologie : la dose et la fréquence, par exemple « 1 comprimé toutes les 12 h » ou « 10 ml 3 fois par jour ». La durée se choisit dans la liste ou se saisit librement. Tous les champs acceptent aussi la saisie libre.</small>
+
             <small>Ordonnance fictive. Vérifier chaque ligne avant tout usage.</small>
             <div className="actions"><button type="button" disabled={busy} onClick={()=>{setRxEdit(false);setRxDraft([blankRx()]);fail('')}}>Annuler</button>
               <button className="primary" disabled={busy}>{busy?'Enregistrement…':'Enregistrer l’ordonnance'}</button></div>
@@ -194,11 +252,12 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
             {rxList&&rxList.length===0&&<p>Aucune ordonnance enregistrée.</p>}
             {query&&rxList&&rxList.length>0&&visibleRx.length===0&&<p>Aucune ordonnance à cette date.</p>}
             {visibleRx.map(rx=><section key={rx.id} className="rx-item">
-              <small>{new Date(rx.created).toLocaleString('fr-FR')} · {rx.author}</small>
+              <small>Ordonnance nº {rx.id} · {new Date(rx.created).toLocaleString('fr-FR')} · {rx.author}</small>
+              <CancellationNotice rx={rx}/>
               <ol>{rx.lines.map((line,i)=><li key={i}><b>{line.drug}</b>{line.presentation&&<> ({line.presentation})</>} — {line.dosage} · {line.duration}</li>)}</ol>
               <div className="actions">
-                <button className="outline" disabled={busy} onClick={()=>setPrint(rx)}><Printer/>Imprimer</button>
-                <button className="outline danger" disabled={busy} onClick={()=>deleteRx(rx)}><Trash2/>Supprimer</button>
+                <button className="outline" disabled={busy} onClick={()=>void printCurrent(rx.id)}><Printer/>{rx.cancelledAt?'Imprimer la copie annulée':'Imprimer'}</button>
+                {!rx.cancelledAt&&<button className="outline danger" disabled={busy} onClick={()=>setCancelling(rx)}><Ban/>Annuler l’ordonnance</button>}
               </div>
             </section>)}
           </>}
@@ -236,19 +295,13 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
     </form>}
     {error&&<p role="alert">{error}</p>}
   </dialog>
+  {cancelling&&<CancelPrescription rx={cancelling} patient={patient} close={()=>setCancelling(undefined)}
+    saved={list=>{setRx(list);setCancelling(undefined);fail('')}}/>}
   {printRx&&createPortal(
     <dialog className="record print-sheet" ref={sheet} aria-labelledby="sheet-title" onCancel={e=>{e.preventDefault();setPrint(undefined)}}>
-      <div className="line"><Pill/><h2 id="sheet-title">Ordonnance</h2></div>
-      <ClinicHeader clinic={clinic}/>
-      <p>Patient : <strong>{patient.name}</strong> · Dossier nº {patient.id}</p>
-      <small>{new Date(printRx.created).toLocaleString('fr-FR')} · {printRx.author}</small>
-      <ol>{printRx.lines.map((line,i)=><li key={i}><b>{line.drug}</b>{line.presentation&&<> ({line.presentation})</>}<br/>{line.dosage} — {line.duration}</li>)}</ol>
-      <div className="doc-footer">
-        <p className="no-print"><small>Prototype d’essai. Ne pas utiliser pour une vraie prescription.</small></p>
-        <div className="doc-sign"><small>Le chirurgien-dentiste</small><strong>{doctorName(printRx.author)}</strong></div>
-      </div>
+      <PrescriptionSheet printRx={printRx} patient={patient} clinic={clinic}/>
       <div className="actions no-print"><button type="button" className="outline" onClick={()=>setPrint(undefined)}>Fermer</button>
-        <button type="button" className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
+        <button type="button" className="primary" onClick={()=>void printCurrent(printRx.id)} disabled={busy}><Printer/>Imprimer</button></div>
     </dialog>,document.body)}
   </>
 }

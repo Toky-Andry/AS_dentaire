@@ -1,12 +1,14 @@
-# AS Dentaire • prototype monoposte
+# e-Nify • prototype monoposte
 
-Version d’essai pour Windows x64, Node.js 24.13 et Microsoft Edge. Utiliser exclusivement des données fictives. La base active reste en clair et la traçabilité est incomplète.
+Version d’essai pour Windows x64, Node.js 24.13 et Microsoft Edge. Utiliser exclusivement des données fictives. La version persistante nécessite le chiffrement Windows décrit ci-dessous. La traçabilité reste incomplète.
 
 ## Lancement
 
-Double-cliquer sur AS-Dentaire.cmd. Laisser le terminal ouvert pendant la session. Si Edge ne s’ouvre pas automatiquement, ouvrir http://127.0.0.1:47821 dans un navigateur sur le même PC. Fermer le terminal avec Ctrl+C après utilisation. Fermer Edge seul laisse le service actif.
+Double-cliquer sur e-Nify.cmd. Laisser le terminal ouvert pendant la session. Si Edge ne s’ouvre pas automatiquement, ouvrir http://127.0.0.1:47821 dans un navigateur sur le même PC. Fermer le terminal avec Ctrl+C après utilisation. Fermer Edge seul laisse le service actif.
 
 La fenêtre utilise Edge en mode application. La base SQLite reste dans data/prototype.sqlite. Le serveur Node écoute uniquement sur la boucle locale. Aucun hébergement distant ni accès Internet ne sont nécessaires après installation.
+
+Les listes Patients et Factures affichent les créations les plus récentes en haut. Le sélecteur permet de passer aux plus anciennes ou de trier par nom du patient. Modifier un dossier ou ajouter un versement ne change pas son ordre de création. Les articles et fournisseurs sont également classés par ajout récent. Les rendez-vous restent dans l’ordre horaire et les lots dans l’ordre de péremption.
 
 ## Essai
 
@@ -31,7 +33,7 @@ Un agenda partagé par tous les rendez-vous du poste. Un homonyme avec le même 
 
 ## Tableau de bord et mode démo
 
-Pour découvrir les écrans sans modifier la base locale, ouvrir AS-Dentaire-Demo.cmd ou exécuter npm.cmd run demo puis ouvrir http://127.0.0.1:47822. La démo utilise une base en mémoire avec huit patients fictifs. Les modifications disparaissent à l’arrêt du processus.
+Pour découvrir les écrans sans modifier la base locale, ouvrir e-Nify-Demo.cmd ou exécuter npm.cmd run demo puis ouvrir http://127.0.0.1:47822. La démo utilise une base en mémoire avec huit patients fictifs. Les modifications disparaissent à l’arrêt du processus.
 
 Le tableau de bord regroupe les visites du jour et les quatre prochaines visites prévues à partir de demain. Les boutons Arrivée, Commencer et Terminer font progresser chaque visite. La salle d’attente affiche les patients en attente et en consultation du jour. Dans Agenda, le crayon permet de déplacer une visite encore prévue. Un conflit conserve la réservation initiale.
 
@@ -41,7 +43,7 @@ Après une mise à jour, arrêter le service existant avec Ctrl+C puis le relanc
 
 ## Comptes locaux
 
-Au premier démarrage de la version persistante, la première personne qui configure le logiciel crée le compte administrateur. Effectuer cette étape sur un poste de confiance. Il n’existe aucun identifiant par défaut ni procédure de récupération du mot de passe. Utiliser un mot de passe unique de 12 à 128 caractères. Les mots de passe sont hachés avec Argon2id et un sel distinct par compte.
+Au premier démarrage de la version persistante, la première personne qui configure le logiciel crée le compte Dentiste. Effectuer cette étape sur un poste de confiance. Il n’existe aucun identifiant par défaut ni procédure de récupération du mot de passe. Utiliser un mot de passe unique de 12 à 128 caractères. Les mots de passe sont hachés avec Argon2id et un sel distinct par compte.
 
 Il existe deux rôles : Dentiste et Assistant dentaire. Le dentiste est le responsable du cabinet. Il gère tout : patients, rendez-vous, dossier médical, ordonnances, facturation, finances, stocks, sauvegardes, comptes et paramètres. L’assistant dentaire gère les patients, les rendez-vous, la facturation et les reçus. Il ne voit ni le dossier médical, ni les ordonnances, ni les stocks, ni les finances, ni les comptes, ni les paramètres du cabinet. Le premier compte créé à la configuration est le compte Dentiste. Depuis Personnel, le dentiste crée, désactive et réactive des comptes Assistant dentaire ou Dentiste. Chaque compte peut recevoir un nom affiché facultatif, par exemple « Dr Rakoto ». Ce nom signe les factures, les reçus, les ordonnances, les consultations et les mouvements de stock. Sans nom affiché, l’identifiant du compte apparaît à la place. Dans Personnel, le bouton Nom modifie le nom affiché d’un compte existant, y compris celui du dentiste. Les documents et consultations déjà enregistrés gardent le nom inscrit à ce moment. Le premier compte, celui du dentiste, reste toujours actif. Les autres comptes peuvent être désactivés. Chaque désactivation invalide les sessions du compte sur le serveur. Les écrans ouverts contrôlent la session toutes les 30 secondes environ. La session se ferme après 15 minutes sans activité. Utiliser Déconnexion avant de quitter le poste. Les formulaires non enregistrés sont perdus à la déconnexion. Une ancienne base est convertie automatiquement : les comptes Administrateur deviennent Dentiste et les comptes Accueil deviennent Assistant.
 
@@ -55,7 +57,7 @@ Le compte Dentiste ou la démo ouvre Paramètres dans le menu. Le nom du cabinet
 
 Se connecter avec le compte Dentiste, puis choisir Patients → Dossier médical → Nouvelle consultation. Le mode démo ouvre aussi les dossiers fictifs. Chaque consultation est datée à l’enregistrement et conserve le nom affiché du compte (ou son identifiant), les observations, les allergies, les antécédents et le plan de traitement saisis. Une nouvelle consultation reprend les allergies et les antécédents du dernier enregistrement. Elle ne modifie pas les entrées précédentes.
 
-Le compte Assistant dentaire ne peut pas consulter ces notes dans l’application. Ils voient toujours les informations administratives et le motif des rendez-vous. Éviter tout détail clinique dans ce champ. La base reste non chiffrée. Aucune donnée réelle ne doit être utilisée.
+Le compte Assistant dentaire ne peut pas consulter ces notes dans l’application. Ils voient toujours les informations administratives et le motif des rendez-vous. Éviter tout détail clinique dans ce champ. Aucune donnée réelle ne doit être utilisée.
 
 ## Odontogramme
 
@@ -63,7 +65,9 @@ Le dossier médical affiche un odontogramme des dents permanentes et des dents d
 
 ## Ordonnances
 
-Dans le dossier médical, le bouton Nouvelle ordonnance ajoute un médicament avec sa présentation, sa posologie et sa durée. Le médicament se choisit dans une liste alphabétique d’environ 38 médicaments courants au cabinet dentaire : taper les premières lettres filtre la liste, puis cliquer ou utiliser les flèches et Entrée. La liste n’est pas exhaustive : chaque champ accepte aussi une saisie libre. La présentation donne la forme et le volume, par exemple « sirop 100 ml » ou « bain de bouche 200 ml ». La posologie est la dose et la fréquence du médicament, par exemple « 1 comprimé toutes les 12 h » ou « 10 ml 3 fois par jour » ; elle propose aussi des fréquences en heures (toutes les 6 h, 8 h, 12 h, 24 h). La durée propose des valeurs courantes (de 1 jour à 3 mois) et accepte une saisie libre. Le bouton Imprimer ouvre une feuille propre. Le bouton Supprimer efface une ordonnance après confirmation ; l’effacement est définitif. Les médicaments, présentations et posologies proposés sont des exemples fictifs. Les ordonnances restent réservées au compte Dentiste dans la version persistante.
+Dans le dossier médical, le bouton Nouvelle ordonnance ajoute un médicament avec sa présentation, sa posologie et sa durée. Le médicament se choisit dans une liste alphabétique d’environ 38 médicaments courants au cabinet dentaire : taper M affiche uniquement les noms commençant par M, sans distinction de casse ou d’accent, puis cliquer ou utiliser les flèches et Entrée. La liste n’est pas exhaustive : chaque champ accepte aussi une saisie libre. La présentation donne la forme et le volume, par exemple « sirop 100 ml » ou « bain de bouche 200 ml ». La posologie est la dose et la fréquence du médicament, par exemple « 1 comprimé toutes les 12 h » ou « 10 ml 3 fois par jour » ; elle propose aussi des fréquences en heures (toutes les 6 h, 8 h, 12 h, 24 h). La durée propose des valeurs courantes (de 1 jour à 3 mois) et accepte une saisie libre. Le bouton Imprimer ouvre une feuille propre. Le dentiste peut annuler une ordonnance avec un motif obligatoire de 300 caractères maximum. Une fois confirmée, cette action est définitive. Le dossier conserve les lignes originales, le motif, la date et l’auteur de l’annulation. La réimpression indique l’annulation et masque la signature. Les ordonnances déjà supprimées avant cette mise à jour ne sont pas récupérées. Les médicaments, présentations et posologies proposés sont des exemples fictifs. Les ordonnances restent réservées au compte Dentiste dans la version persistante.
+
+## Facturation
 
 Les nouvelles factures utilisent des Ariary entiers. Les factures de l’ancienne version restent en centimes d’euro, consultables en lecture seule. Aucune conversion de devise n’est effectuée.
 
@@ -81,7 +85,7 @@ Sélectionner une barre pour filtrer par jour et cliquer à nouveau pour revenir
 
 En démo ou avec le compte Dentiste, ajouter un fournisseur dans Stocks → Fournisseurs, puis un article dans Articles. Choisir son unité et son seuil. Utiliser Entrée pour enregistrer une livraison. Pour un lot existant, reprendre son numéro, son fournisseur et sa date de péremption. Les dates et fournisseurs sont facultatifs. Les arrivages ne créent pas automatiquement de dépenses dans Finances.
 
-Les lots les plus proches de leur échéance apparaissent en premier. L’alerte couvre les 30 prochains jours, date du jour comprise à Madagascar. Une date passée bloque la sortie pour utilisation et exclut le lot du disponible. Le retrait par l’administrateur exige un motif. Les articles à zéro sont en rupture. Un stock positif inférieur ou égal au seuil déclenche une alerte de stock faible.
+Les lots les plus proches de leur échéance apparaissent en premier. L’alerte couvre les 30 prochains jours, date du jour comprise à Madagascar. Une date passée bloque la sortie pour utilisation et exclut le lot du disponible. Le retrait par le dentiste exige un motif. Les articles à zéro sont en rupture. Un stock positif inférieur ou égal au seuil déclenche une alerte de stock faible.
 
 Le compte Dentiste gère les stocks : articles, fournisseurs, livraisons, sorties et retraits. Le compte Assistant dentaire n’accède pas à ce module. L’onglet Mouvements affiche les 100 dernières opérations, avec date, lot, quantité et compte. Les alertes apparaissent à l’ouverture ou à l’actualisation de la page Stocks.
 
@@ -91,6 +95,29 @@ Dans Nouvel article, saisir un nom libre ou choisir une suggestion avec la souri
 
 Hors démo, le serveur crée une archive à la création du premier compte et au démarrage si le cabinet est configuré. Toutes les deux heures, il sauvegarde les changements effectués depuis la dernière archive de la session. Avant de quitter, utiliser Sauvegarder maintenant pour inclure les dernières modifications.
 
-Les archives AES-256-GCM de data/backups restent sur le même disque, sans suppression automatique. Surveiller l’espace libre. Copier les archives sur un autre support et conserver séparément une copie protégée de data/backup.key. La perte de la clé rend les archives inutilisables. Une copie SQLite temporaire en clair est créée pendant la sauvegarde et peut subsister en cas d’arrêt brutal.
+## Chiffrement Windows et récupération
 
-Dans Sauvegardes, l’administrateur peut restaurer une copie vérifiée en clair dans data/restored. La base active reste inchangée. Protéger l’accès au dossier data, qui contient également la clé locale.
+Sur Windows x64, installer les dépendances avec npm ci et compiler avec npm run build. La démo reste en mémoire. La version persistante utilise SQLite3 Multiple Ciphers (ChaCha20) et le fichier data/cabinet.dpapi lié au compte Windows. Utiliser le même profil Windows pour lancer le logiciel. Les clés de base et d’archive sont distinctes. Un programme exécuté sous ce profil peut accéder aux données. Protéger le compte et le disque.
+
+### Ancienne installation en clair
+
+1. Arrêter toutes les instances du serveur avec Ctrl+C. Fermer Edge seul ne suffit pas. Conserver une copie de secours du dossier data sur un support protégé.
+2. Depuis le dossier du projet, exécuter npm run migrate une seule fois. Le programme sauvegarde la base, reconstruit une copie chiffrée puis vérifie son intégrité, ses références et les effectifs des tables avant de remplacer le fichier actif. Une interruption peut laisser un fichier migration-*.sqlite chiffré. Ne pas utiliser cette commande pour réparer une base chiffrée.
+3. Relancer le logiciel, vérifier les dossiers et les soldes. L’ancienne clé data/backup.key est reprise si présente. Après contrôle de l’export, ranger cette ancienne clé hors du poste. Les anciennes copies en clair dans data/restored ou ailleurs restent à protéger séparément.
+
+### Sauvegardes et changement de poste
+
+Les archives AES-256-GCM de data/backups restent sur le même disque sans suppression automatique. Surveiller l’espace libre. La sauvegarde utilise une image SQLite en mémoire. Dans Sauvegardes, Restaurer une copie crée un fichier chiffré dans data/restored avec la clé locale et laisse la base active intacte.
+
+1. Exporter la clé des archives une fois par installation avec npm run export-key -- E:\cabinet.key en adaptant le lecteur. Le fichier exporté est secret et non chiffré. Utiliser un support chiffré distinct des archives. L’export refuse d’écraser un fichier.
+2. Copier régulièrement les fichiers .asd sur un autre support. La clé exportée sert à restaurer une archive, elle ne déverrouille pas directement le fichier SQLite. Sans cette clé et sans accès au profil d’origine, les archives sont inutilisables.
+3. Sur le poste de destination, sous le profil Windows prévu, installer le projet puis exécuter npm run recover -- "F:\snapshot-….asd" "E:\cabinet.key" "D:\reprise" avec les chemins réels. Le dossier cible doit être inexistant. En cas d’échec, choisir un autre dossier pour réessayer.
+4. Sur une installation neuve arrêtée, placer le dossier récupéré sous le nom data avant le premier démarrage. Ne jamais fusionner deux dossiers data. Contrôler les comptes, dossiers et soldes avant toute reprise.
+
+## Plan proposé avant utilisation au cabinet
+
+1. Annulation des ordonnances mise en place. Tester les copies sur une imprimante A4 et vérifier la lisibilité des mentions sur plusieurs pages.
+2. Valider le transfert entre deux PC Windows distincts et les procédures de secours en conditions réelles.
+3. Relier chaque acte facturé à sa consultation. Vérifier qu’une nouvelle facture ne reprend pas automatiquement un soin déjà facturé et qu’un nouveau soin sur la même dent reste facturable.
+4. Faire valider les listes de médicaments et les modèles de posologie par le dentiste. Tester sur des dossiers fictifs les deux rôles, les ordonnances longues et les impressions A4.
+5. Préparer un installateur Windows hors ligne. Tester l’installation, le démarrage sans terminal, la mise à jour et le retour à la version précédente sur une copie de la base.

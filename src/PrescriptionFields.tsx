@@ -89,17 +89,17 @@ export const dosages=[
   'Selon la douleur'
 ]
 
-export const durations=['1 jour','2 jours','3 jours','4 jours','5 jours','6 jours','7 jours','10 jours','14 jours','21 jours','1 mois','3 mois']
+export const durations=['1 jour',...Array.from({length:13},(_,i)=>(i+2)+' jours'),'21 jours','28 jours','1 mois','2 mois','3 mois']
 
 type Props={line:RxLine,change:(key:keyof RxLine,value:string)=>void}
 
 export function PrescriptionLineFields({line,change}:Props){
   return <>
-    <EditableChoice name="drug" label="Médicament" hint="Choisir ou taper un médicament" max={120}
-      options={medications} value={line.drug} set={v=>change('drug',v)}/>
+    <EditableChoice name="drug" label="Médicament" hint="Choisir ou taper les premières lettres" max={120}
+      prefixOnly options={medications} value={line.drug} set={v=>change('drug',v)}/>
     <EditableChoice name="presentation" label="Présentation" hint="Ex. : sirop 100 ml" max={60}
       options={presentations} value={line.presentation} set={v=>change('presentation',v)}/>
-    <EditableChoice name="dosage" label="Posologie" hint="Ex. : 1 comprimé toutes les 12 h" max={120}
+    <EditableChoice name="dosage" label="Posologie" hint="Dose et fréquence des prises" max={120}
       options={dosages} value={line.dosage} set={v=>change('dosage',v)}/>
     <EditableChoice name="duration" label="Durée" hint="Choisir ou saisir" max={60}
       options={durations} value={line.duration} set={v=>change('duration',v)}/>

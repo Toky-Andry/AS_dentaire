@@ -156,7 +156,15 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .invoice-line label,.rx-line label{font-size:13px}
 .invoice-line button,.rx-line button{padding:9px}
 .total{margin-left:auto;text-align:right}
-.rx-line{display:grid;grid-template-columns:minmax(0,1.2fr) 150px minmax(0,1.2fr) 130px 40px;gap:8px;align-items:end}
+.rx-line{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 38px;gap:12px;align-items:end}
+.rx-line+.rx-line{border-top:1px solid var(--line);padding-top:16px}
+.rx-line>button{grid-column:3;grid-row:1;align-self:end}
+.rx-line [role=option]{overflow-wrap:anywhere}
+@media(max-width:600px){
+  .rx-form .rx-line{grid-template-columns:minmax(0,1fr) 38px;gap:8px}
+  .rx-line>button{grid-column:2}
+  .rx-line .choice:not(:first-child){grid-column:1/-1}
+}
 .rx-line .choice label{font-size:13px;margin-bottom:6px}
 .rx-line .choice>button{padding:8px}
 .rx-item ol{padding-left:20px;color:#385161;font-size:14px;display:grid;gap:6px;margin:8px 0;overflow-wrap:anywhere}
@@ -166,8 +174,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .print-sheet{width:min(640px,95vw)}
 .print-sheet ol{padding-left:22px;display:grid;gap:12px;color:#385161;line-height:1.5}
 .print-sheet li b{color:#193449;font-size:16px}
-@media(max-width:620px){.invoice-line,.rx-line{grid-template-columns:1fr 1fr}.invoice-line button,.rx-line button{grid-column:span 2}}
-@media(max-width:900px){.rx-line{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.invoice-line{grid-template-columns:1fr 1fr}.invoice-line button{grid-column:span 2}}
+
 @media print{
   body> :not(dialog.print-sheet){display:none!important}
   dialog.print-sheet{display:block;position:static;width:100%;max-height:none;overflow:visible;border:0;box-shadow:none;padding:0;background:white;color:#000}
@@ -218,6 +226,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .invoice-lines li,.voucher{overflow-wrap:anywhere}
 .balance{background:#eff7f6;padding:12px;border-radius:9px;font-size:14px;gap:20px}
 .balance strong{margin-left:auto;color:var(--teal)}
+.balance strong.due{color:#c62828}
 .payment{font-size:14px;padding-top:8px}
 .payment small{margin-right:auto}
 .voucher{margin-bottom:24px;color:#193449;font-size:15px}
@@ -228,7 +237,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .voucher dl{display:grid;grid-template-columns:1fr auto;gap:13px;border-block:1px solid var(--line);padding:18px 0;margin:16px 0}
 .voucher dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .voucher .invoice-lines{margin:12px 0 16px;font-size:14px}
-.due{color:#c62828}
+.due{color:#c62828;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .doc-footer{display:flex;justify-content:space-between;align-items:end;gap:18px;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 .doc-footer>small,.doc-footer>p{max-width:55%;margin:0;color:#5a7284;font-size:12px}
 .doc-sign{display:grid;gap:2px;text-align:right;min-width:150px;margin-left:auto}
@@ -331,3 +340,16 @@ aside{overflow-y:auto}
 .record section.rx-item{background:#f8fbfc;border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-top:12px}
 .rx-item .actions{margin-top:6px}
 small.actsNote{margin-top:-10px;color:#4a6576}
+.rx-cancelled{margin:10px 0;padding:12px;border:2px solid #a32e29;border-radius:8px;color:#83241f;background:#fff5f2;overflow-wrap:anywhere;line-height:1.5;break-inside:avoid}
+.rx-confirm{width:min(490px,94vw);overflow-wrap:anywhere}
+.rx-confirm textarea{font:inherit;border:1px solid #c7d8df;padding:10px;border-radius:8px;resize:vertical}
+.rx-confirm .actions{justify-content:end;flex-wrap:wrap}
+.rx-confirm-button{background:#a32e29;color:white}
+.rx-confirm-button:hover{background:#84231f}
+@media print{.rx-cancelled{color:black;border-color:black}.print-sheet li{break-inside:avoid;overflow-wrap:anywhere}}
+.patient-search{flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.patient-search input[type=search]{min-width:min(230px,75%)}
+.list-order{position:relative;display:flex;align-items:center}
+.list-order svg{position:absolute;left:10px;pointer-events:none;color:var(--teal);width:16px}
+.list-order select{padding:8px 8px 8px 32px;font-size:13px;font-weight:600;color:var(--teal);background:#eff9f7;border-color:#d3ebe6}
+@media(max-width:600px){.list-order{flex:1 0 100%}}

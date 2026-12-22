@@ -103,3 +103,12 @@ test('Nouvel article avec saisie libre, unités du cabinet et choix sans doublon
   assert.match(html,/name="name"/)
   assert.match(html,/name="unit"/)
 })
+
+test('Articles et fournisseurs du dernier ajouté au premier',t=>{
+  const {save,read}=setup(t)
+  save({kind:'product',name:'Zinc',unit:'tubes',threshold:1})
+  save({kind:'supplier',name:'Source Z',contact:'Exemple'})
+  const {products,suppliers}=read()
+  assert.deepEqual(products.map(p=>p.name),['Zinc','Compresses'])
+  assert.deepEqual(suppliers.map(p=>p.name),['Source Z','Source A'])
+})
