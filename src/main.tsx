@@ -1,9 +1,12 @@
+import {PhoneInput} from './PhoneInput'
+import {formatPhone,matchesPhone} from './phone'
 import {ListOrder,orderRows,type Order} from './ListOrder'
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
 import {createPortal} from 'react-dom'
 import {CalendarDays,Users,ChevronLeft,ChevronRight,Plus,Search,X,UserPlus,CalendarPlus,Clock3,CheckCheck,HardDrive,SquarePen,ArrowRight,CalendarCheck2,Printer} from 'lucide-react'
 import './style.css'
+import {Appearance,Assistant} from './WorkspaceTools'
 import {RecordDialog} from './RecordDialog'
 import {Access,Team,api,roleLabel,type Session} from './Access'
 import {LockKeyhole,UsersRound} from 'lucide-react'
@@ -17,7 +20,7 @@ import {Wallet} from 'lucide-react'
 import {Billing} from './Billing'
 import {PanelLeftClose,PanelLeftOpen,LayoutDashboard,Armchair,Receipt} from 'lucide-react'
 
-type Patient={id:number,name:string,phone:string}
+type Patient={id:number,name:string,phone:string,address:string}
 export type Visit={day:string,id:number,patient:number,name:string,phone:string,start:number,duration:number,reason:string,status:string}
 export type State={patients:Patient[],visits:Visit[],upcoming:Visit[]}
 const iso=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
@@ -110,7 +113,7 @@ function App({user,logout}:Session){
   }
   const active=visits.filter(v=>v.status!=='Annulé')
   const visible=waiting?active.filter(v=>['En attente','En consultation'].includes(v.status)):visits
-  const filtered=orderRows(patients.filter(p=>normalize(p.name+' '+p.phone+' '+p.id).includes(normalize(query))),order)
+  const filtered=orderRows(patients.filter(p=>normalize(p.name+' '+p.address+' '+p.id).includes(normalize(query))||matchesPhone(p.phone,query)),order)
   const addPatient=<button disabled={!ready} className="primary" onClick={()=>open('patient')}><UserPlus/>Nouveau patient</button>
   const addVisit=<button disabled={!ready} className="primary" onClick={()=>open('visit')}><Plus/>Rendez-vous</button>
   return <>
@@ -130,6 +133,7 @@ function App({user,logout}:Session){
       {user?.role==='Dentiste'&&<button title="Personnel" aria-current={screen==='team'?'page':undefined} className={screen==='team'?'selected':''} onClick={()=>navigate('team')}><UsersRound/>Personnel</button>}
       {user?.role==='Dentiste'&&<button title="Sauvegardes" aria-current={screen==='backups'?'page':undefined} className={screen==='backups'?'selected':''} onClick={()=>navigate('backups')}><DatabaseBackup/>Sauvegardes</button>}
       {canManage&&<button title="Paramètres" aria-current={screen==='settings'?'page':undefined} className={screen==='settings'?'selected':''} onClick={()=>navigate('settings')}><Settings/>Paramètres</button>}
+      <Appearance/>
       {user?<footer className="profile"><div><strong>{user.name||user.login}</strong><small>{roleLabel(user.role)}{user.name?` · ${user.login}`:''}</small></div>
         <button onClick={logout} title="Fermer la session"><LockKeyhole/>Déconnexion</button></footer>:<footer><HardDrive/> Démo en mémoire</footer>}
     </aside>
@@ -142,10 +146,10 @@ function App({user,logout}:Session){
       {screen==='stock'&&canStock?<Stock admin={canManage}/>:screen==='finance'&&canManage?<Finance/>:screen==='backups'&&user?.role==='Dentiste'?<Backups/>:screen==='team'&&user?.role==='Dentiste'?<Team/>:screen==='settings'&&canManage?<ClinicSettings clinic={clinic} saved={setClinic}/>:ready&&(screen==='billing'?<Billing patients={patients} clinic={clinic}/>:screen==='home'?<Dashboard state={state} busy={busy} openAgenda={date=>go('agenda',date||today())}
         waiting={()=>go('waiting')} openPatients={()=>navigate('patients')} add={()=>open(patients.length?'visit':'patient')}
         change={(id,status)=>void save('status',{id,status})}/>:patientsPage?<article>
-        <div className="line patient-search"><Search/><input type="search" placeholder="Nom, téléphone ou numéro de dossier" aria-label="Rechercher un patient" value={query} onChange={e=>search(e.target.value)}/><small>{filtered.length} résultat{filtered.length===1?'':'s'}</small>
+        <div className="line patient-search"><Search/><input type="search" placeholder="Nom, téléphone, adresse ou dossier" aria-label="Rechercher un patient" value={query} onChange={e=>search(e.target.value)}/><small>{filtered.length} résultat{filtered.length===1?'':'s'}</small>
           <ListOrder label="Trier les patients" order={order} change={setOrder}/></div>
         {filtered.length===0&&<div className="empty"><Users/><h2>{patients.length?'Aucun résultat':'Ajoute ton premier patient'}</h2>{!patients.length&&addPatient}</div>}
-        {filtered.map(p=><div className="row" key={p.id}><span className="avatar">{p.name[0].toUpperCase()}</span><div className="grow"><strong>{p.name}</strong><small>Dossier #{p.id} · {p.phone||'Sans téléphone'}</small></div>
+        {filtered.map(p=><div className="row" key={p.id}><span className="avatar">{p.name[0].toUpperCase()}</span><div className="grow"><strong>{p.name}</strong><small>Dossier #{p.id} · {formatPhone(p.phone)||'Sans téléphone'}</small>{p.address&&<small>{p.address}</small>}</div>
           {(!user||user.role==='Dentiste')&&<button className="link" onClick={()=>viewRecord(p)}>Dossier médical</button>}
           <button aria-label={'Modifier '+p.name} onClick={()=>open('patient',p)}><SquarePen/></button><button onClick={()=>open('visit',p)}><CalendarPlus/>Planifier</button></div>)}
       </article>:<div className="layout">
@@ -176,6 +180,7 @@ function App({user,logout}:Session){
         </section>
       </div>)}
     </main>
+    <Assistant go={go} access={!user?'demo':canManage?'dentist':'staff'}/>
     {record&&<RecordDialog patient={record} clinic={clinic} close={()=>viewRecord(undefined)}/>}
     {printing&&createPortal(<dialog className="record print-sheet" ref={daySheet} aria-labelledby="day-title" onCancel={e=>{e.preventDefault();setPrinting(false)}}>
       <div className="voucher">
@@ -184,7 +189,7 @@ function App({user,logout}:Session){
         <small>{active.length} rendez-vous</small>
         {active.length===0?<p>Aucun rendez-vous pour cette date.</p>:
           <ol>{[...active].sort((a,b)=>a.start-b.start).map(v=><li key={v.id}>
-            <b>{clock(v.start)}–{clock(v.start+v.duration)}</b> · {v.name}{v.phone?` · ${v.phone}`:''}<br/>{v.reason} · {v.duration} min · {v.status}</li>)}</ol>}
+            <b>{clock(v.start)}–{clock(v.start+v.duration)}</b> · {v.name}{v.phone?` · ${formatPhone(v.phone)}`:''}<br/>{v.reason} · {v.duration} min · {v.status}</li>)}</ol>}
         <div className="doc-footer"><small>Document de démonstration · Sans valeur comptable</small></div>
       </div>
       <div className="actions no-print"><button onClick={()=>setPrinting(false)}>Fermer</button><button className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
@@ -195,7 +200,8 @@ function App({user,logout}:Session){
       {modal==='visit'&&!patients.length?<><p>Crée une fiche patient avant de réserver le créneau.</p>{addPatient}</>:<form key={modal} onSubmit={submit}>
         {modal==='patient'?<>
           <label>Nom et prénom<input name="name" required minLength={2} maxLength={100} defaultValue={person?.name}/></label>
-          <label>Téléphone (facultatif)<input name="phone" type="tel" maxLength={24} defaultValue={person?.phone}/></label>
+          <PhoneInput initial={person?.phone}/>
+          <label>Adresse (facultative)<input name="address" maxLength={300} placeholder="Lot, quartier, ville" defaultValue={person?.address}/></label>
         </>:<>
           <label>Patient<select disabled={!!edit} required name="patient" defaultValue={person?.id??''}><option value="">Choisir un patient</option>{patients.map(p=><option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}</select></label>
           <label>Date<input type="date" name="day" required defaultValue={day}/></label>

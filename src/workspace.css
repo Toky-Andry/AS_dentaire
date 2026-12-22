@@ -1,0 +1,65 @@
+.appearance{display:flex;padding:4px;gap:4px;border-radius:12px;background:#102936}
+aside .appearance button{padding:8px;flex:1;justify-content:center;color:#bfd5dd;background:transparent}
+aside .appearance button:hover{background:#234958}
+aside .appearance button[aria-pressed=true]{color:#a4f6df;background:#20635f}
+@media(min-width:921px){
+  .appearance{margin-top:auto}
+  .appearance+footer{margin-top:8px}
+  .compact .appearance{flex-direction:column}
+}
+.ask-nify.primary{position:fixed;bottom:18px;right:20px;width:50px;height:50px;padding:0;border-radius:50%;box-shadow:0 5px 18px #052d3838;z-index:4;border:2px solid #ffffff45}
+.ask-nify svg{width:24px;height:24px}
+@media screen{main{padding-bottom:90px}}
+.nify[open]{position:fixed;inset:auto 16px 16px auto;margin:0;width:min(396px,calc(100vw - 32px));height:min(536px,calc(100dvh - 32px));display:flex;flex-direction:column;gap:10px;padding:18px;box-shadow:0 14px 50px #071f3240}
+.nify::backdrop{background:#0a21352b}
+.nify h2{font-size:18px}
+.nify .line>svg{color:var(--teal);margin-right:5px}
+.nify small{font-size:12px}
+.nify [role=log]{flex:1;overflow:auto;border-block:1px solid var(--line);padding:12px 4px 12px 0;overscroll-behavior:contain;overflow-wrap:anywhere}
+.nify p,.question{font-size:14px;line-height:1.5;padding:11px 14px;border-radius:14px 14px 14px 3px;margin:0 12px 8px 0;background:#eef5f6;color:inherit;width:fit-content}
+.nify .question{background:#07685f;color:white;margin:16px 0 8px auto;border-radius:14px 14px 3px 14px;max-width:90%}
+.prompts{display:flex;flex-wrap:wrap;gap:5px}
+.prompts button{border:1px solid var(--line);color:var(--teal);font-size:13px;padding:7px 10px;border-radius:20px}
+.nify form{margin:0;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.nify form button{padding:11px}
+@media screen{
+  :root[data-theme=dark]{
+    color-scheme:dark;--teal:#65e2cb;--line:#354c60;--muted:#b1c4d3;
+    --panel:#192939;--field:#102031;--soft:#21394a;--ink:#e8f2f8;
+    background:#0d1725;color:var(--ink)
+  }
+  [data-theme=dark] body,[data-theme=dark] .access{background:#0d1725}
+  [data-theme=dark] :is(article:not(.queue),dialog:not(.print-sheet),.cards button,.choice [role=listbox],.record section.consult-card,.tooth-detail li){background:var(--panel);border-color:var(--line)}
+  [data-theme=dark] :where(button){background:transparent}
+  [data-theme=dark] :is(input,select,textarea,.record textarea,.invoice-line input:read-only,.invoice-line select:disabled){background:var(--field);border-color:#476075;color:var(--ink)}
+  [data-theme=dark] :is(.primary,.brand svg){background:#08796e;color:white}
+  [data-theme=dark] .primary:hover{background:#08695e}
+  [data-theme=dark] :is(.outline,.nify p,.balance,.clinical div,.consult-plan,.record form.consult-form,.record form.rx-form,.record section.rx-item,.tooth-detail,.chartHead,.chart-mode,.settlement,.stockLot,h3,.device-panel,.device-summary,.care-picker button,.empty svg:not(button svg)){background:var(--soft);border-color:var(--line)}
+  [data-theme=dark] :is(.warning,.stockWarning,.stock .expense){color:#ffca87}
+  [data-theme=dark] :is(.record p,.record .consult-notes,.tooth-detail li,.tooth-detail li b,.chip:not([data-state],.paid),.rx-item ol,.legend,.consult-plan small,.chart-mode button,.chartHead button,.cashChart button,.odontogram-box h3,.device-panel small,.billFilters label,.clinicSettings .clinic-header strong,.clinicSettings .clinic-header span,.care-picker button,h3){color:var(--ink)}
+  [data-theme=dark] :is(.selection-tools strong,.device-summary strong,.clinical strong,.finance .income,#balance-info strong,.queue button){color:var(--teal)}
+  [data-theme=dark] :is(.balance strong.due,.paymentError,.finance .expense,.outline.danger){color:#ffaaa5}
+  [data-theme=dark] :is(.row:hover,.cards button:hover,.choice [role=option]:hover,.choice [role=option][aria-selected=true],.list-order select,.now,.stockTabs button[aria-pressed=true],.stockFilters button[aria-pressed=true],.cashChart button[aria-pressed=true],.chartHead button[aria-pressed=true]){background:#174b4d;color:#a3f6e5;border-color:#397f7b}
+  [data-theme=dark] button:where(:hover:not(.primary,.tooth,.selected,.rx-confirm-button,[aria-pressed=true])){background-color:#2b4658}
+  [data-theme=dark] .odontogram{--arch-bg:#102030}
+  [data-theme=dark] .odontogram .archScroll{border-color:var(--line)}
+  [data-theme=dark] .odontogram .tooth:not(.selected-tooth) small{color:inherit}
+  [data-theme=dark] .odontogram .tooth.modified:not(.selected-tooth) small{color:var(--teal)}
+  [data-theme=dark] .odontogram-box h3{background:transparent}
+  [data-theme=dark] .recordEmpty{background:var(--field);border-color:var(--line)}
+  [data-theme=dark] :is(.invoice-lines,small.actsNote){color:var(--muted)}
+  [data-theme=dark] .queue button{background:var(--field);color:var(--ink)}
+  [data-theme=dark] input::placeholder{color:#9db1c4}
+  [data-theme=dark] .odontogram :is(.arch-caption,.sides small){color:var(--muted)}
+  [data-theme=dark] .odontogram .tooth:not(.selected-tooth){background:#243c50;color:#d8e9f2;border-color:#405c70}
+  [data-theme=dark] .odontogram .tooth:not(.selected-tooth):hover{background:#335765}
+  [data-theme=dark] .odontogram .tooth[data-state="Saine"]{border-bottom-color:#80af92}
+  [data-theme=dark] .print-sheet{color-scheme:light;--teal:#067569;--muted:#607487;--line:#e2e9ef;background:white;color:#193449}
+  [data-theme=dark] .print-sheet p{color:#385161}
+  [data-theme=dark] dialog::backdrop{background:#030c1780}
+}
+@media screen and (max-width:920px){
+  [data-theme=dark] aside{background:var(--panel)}
+  [data-theme=dark] aside .selected{background:#164844}
+}
+@media print{.ask-nify,.nify,.appearance{display:none!important}}

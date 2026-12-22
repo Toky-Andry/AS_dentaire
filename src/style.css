@@ -409,3 +409,44 @@ small.actsNote{margin-top:-10px;color:#4a6576}
   .day-progress{grid-template-columns:1fr auto;align-items:center}
   .day-progress progress{grid-column:1/-1;grid-row:2}
 }
+.voucher #invoice-title,.invoice-address{overflow-wrap:anywhere}
+.voucher .invoice-address{font-size:14px;color:#385161;margin:10px 0 16px}
+input[type=tel]{font-variant-numeric:tabular-nums}
+.record:not(.print-sheet){width:min(990px,96vw)}
+.record form.consult-form{grid-template-columns:minmax(0,1fr)}
+.consult-form>*,.device-fields>*,.device-fields select{min-width:0}
+.odontogram{--arch-bg:#f4f8fa;min-width:0}
+.odontogram .archScroll{background:var(--arch-bg);border:1px solid #dbe6ec;border-radius:16px;padding:12px;overscroll-behavior-x:contain}
+.odontogram .arches{min-width:660px;gap:0}
+.odontogram .arches.milk{min-width:420px;max-width:590px}
+.odontogram .arch{position:relative;padding:26px 4px 12px;gap:5px;background:linear-gradient(90deg,transparent calc(50% - .5px),#bdd1d9 50%,transparent calc(50% + .5px))}
+.odontogram .arch.lower{padding:12px 4px 26px}
+.arch-caption{position:absolute;left:50%;transform:translateX(-50%);top:0;background:var(--arch-bg);padding:0 12px;color:#456376;letter-spacing:.6px;font-weight:600;font-size:12px}
+.lower .arch-caption{top:auto;bottom:0}
+.odontogram .sides{margin-bottom:-17px;padding:0 4px}
+.odontogram .sides small{font-weight:600;color:#456376;margin:0}
+.odontogram .tooth{background:#ffffffb0;color:#526f81;border:1px solid #dee8ed;gap:5px;padding:7px 0;border-radius:10px}
+.odontogram .tooth.gap{margin-left:16px}
+.odontogram .tooth svg{max-width:43px}
+.odontogram .tooth small{font-size:13px;font-weight:700;padding:4px 5px;border-radius:6px;line-height:1.1;font-variant-numeric:tabular-nums}
+.odontogram .tooth:hover{background:#e9f7f6;border-color:#63adab}
+.odontogram .tooth.selected-tooth{background:#d6f4ec;border-color:transparent;box-shadow:0 0 0 2px #007365}
+.odontogram .selected-tooth small{background:#006f62;color:white;text-decoration:none}
+.odontogram .tooth[data-state="Non évaluée"] svg path:first-child{stroke-dasharray:none}
+.odontogram .tooth[data-state="Non évaluée"] svg{opacity:.79}
+.odontogram .tooth[data-state="Saine"]{border-bottom:3px solid #80af92}
+.odontogram .legend{justify-content:center;gap:8px 15px;margin:13px 0}
+.odontogram .legend small{margin:0}
+.chart-mode,.arch-tools,.selection-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chart-mode{padding:4px;background:#e6eef1;border-radius:12px;margin:10px 0}
+.chart-mode button{flex:1;background:transparent;color:#476173;font-size:14px}
+.chart-mode button[aria-pressed=true]{background:#086c63;color:white}
+.arch-tools{justify-content:center;margin-bottom:12px}
+.device-panel,.device-summary{padding:14px;background:#edf8f5;border:1px solid #c4e5df;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+.device-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(135px,1fr);gap:12px}
+.device-panel small{margin-top:8px;color:#365e60}
+.selection-tools{margin-top:10px;font-size:14px}
+.selection-tools strong{flex:1;color:#075f57;min-width:150px}
+.selection-tools button{font-size:13px;padding:7px 12px}
+.device-summary strong{color:#086c63;margin-right:8px}
+@media(max-width:620px){.device-fields{grid-template-columns:1fr}.record:not(.print-sheet){padding:14px}.record form.consult-form{padding:10px}.chart-mode button{padding:9px 5px}}

@@ -50,7 +50,7 @@ test('Annulation sur base existante, conservation des lignes et réimpression ap
   let db=openStore(path)
   t.after(()=>{db.close();rmSync(root,{recursive:true})})
   const patient=db.savePatient({name:'Patient Démo',phone:''})
-  const other=db.savePatient({name:'Autre Patient',phone:'000 000 001'})
+  const other=db.savePatient({name:'Autre Patient',phone:'033 00 000 01'})
   const list=db.prescription({patient,lines:[{drug:'Amoxicilline',presentation:'Gélule',dosage:'1 gélule 2 fois par jour',duration:'7 jours'}]},'Dentiste')
   assert.equal(list.length,1)
   assert.deepEqual(list[0].lines,[{drug:'Amoxicilline',presentation:'Gélule',dosage:'1 gélule 2 fois par jour',duration:'7 jours'}])

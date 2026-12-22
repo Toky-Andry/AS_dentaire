@@ -1,3 +1,5 @@
+import {devices,deviceLabel,toggleTooth,type Device} from './device'
+import dental from '../dental.json'
 import {useState,useEffect,useRef,type FormEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {X,Plus,ClipboardList,Pill,Printer,Ban} from 'lucide-react'
@@ -66,10 +68,12 @@ function CancelPrescription({rx,patient,close,saved}:{rx:Prescription,patient:Pr
 }
 const blankRx=():RxLine=>({drug:'',presentation:'',dosage:'',duration:''})
 
+const planFor=(type:string)=>type==='Bridge fixe'?'Pose de bridge':'Pose de '+type.toLowerCase()
+
 function ToothLog({items}:{items:HistoryItem[]}){
   return <ul>{items.map((item,i)=><li key={i}>
     <small>{new Date(item.created).toLocaleString('fr-FR')} · {item.author}</small>
-    <b>{item.state}</b>{item.care&&<> — {item.care}</>}
+    {item.state&&<b>{item.state}</b>}{item.state&&item.care&&" — "}{item.care}
   </li>)}</ul>
 }
 
@@ -84,6 +88,9 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
   const [selected,select]=useState<number|null>(null)
   const [draft,setDraft]=useState<ToothEvent[]>([])
   const [pick,setPick]=useState('Non évaluée')
+  const [device,setDevice]=useState<Device|null>(null)
+  const [groupMode,group]=useState(false)
+  const [groupError,warn]=useState('')
   const [care,setCare]=useState('')
   const [plan,setPlan]=useState('')
   const [rxList,setRx]=useState<Prescription[]>()
@@ -120,8 +127,23 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
     edit(false);setDirty(false);setDraft([]);fail('');select(null)
     setRxEdit(false);setRxDraft([blankRx()])
   }
+  function beginDevice(type=devices[0]){
+    if(pending)apply()
+    setDevice(prev=>prev?{...prev,type,done:prev.type===type&&prev.done}:{type,teeth:selected===null?[]:[selected],done:false})
+    select(null);group(true);setDirty(true);warn('')
+  }
+  function markDevice(positions:number[]){
+    if(!device)return
+    const row=[...dental.primary,...dental.permanent].find(r=>positions.every(n=>r.includes(n)))
+    if(!row){
+      warn('Un appareil concerne une seule arcade. Vide la sélection avant de changer d’arcade ou de dentition.')
+      return
+    }
+    setDevice({...device,teeth:row.filter(n=>positions.includes(n))});warn('');setDirty(true)
+  }
   function startEdit(){
-    setDraft([]);setPick(selected===null?'Non évaluée':current.get(selected)??'Non évaluée');setCare('');setPlan(latest?.plan??'');fail('');edit(true)
+    setDevice(null);group(false);warn('')
+    setDraft([]);setPick(selected===null?'Non évaluée':current.get(selected)??'Non évaluée');setCare('');setPlan(latest?.device?'':latest?.plan??'');fail('');edit(true)
   }
   const pending=editing&&selected!==null&&(pick!==(chosen?.state??current.get(selected)??'Non évaluée')||care!==(chosen?.care??''))
   if(pending&&selected!==null)shown.set(selected,pick)
@@ -146,11 +168,12 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
   }
   async function save(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
+    if(device&&!device.teeth.length){group(true);warn('Sélectionne au moins une dent ou retire l’appareil.');return}
     const changes=pending&&selected!==null?[...draft.filter(c=>c.tooth!==selected),{tooth:selected,state:pick,care}]:draft
     const fields=Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true);fail('')
     try{
-      const data=await api('record',{...fields,patient:patient.id,previous:latest?.id??0,teeth:changes})
+      const data=await api('record',{...fields,patient:patient.id,previous:latest?.id??0,teeth:changes,device})
       setEntries(data);edit(false);setDirty(false);setDraft([]);select(null);setPick('Non évaluée');setCare('')
     }catch(e){fail(e instanceof Error?e.message:'Enregistrement impossible')}
     finally{setBusy(false)}
@@ -223,6 +246,7 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
           </div>
           <p className="consult-notes">{entry.notes}</p>
           {entry.plan&&<div className="consult-plan"><small>Plan de traitement</small><p>{entry.plan}</p></div>}
+          {entry.device&&<div className="device-summary"><strong>{entry.device.done?'Réalisé':'Prévu'}</strong> {deviceLabel(entry.device)}</div>}
           {entry.teeth&&entry.teeth.length>0&&<div className="tooth-tags">
             {entry.teeth.map(t=><span key={t.tooth} className="chip" data-state={t.state}>{t.care?`Dent ${t.tooth} · ${t.care}`:`Dent ${t.tooth} · ${t.state}`}</span>)}
           </div>}
@@ -267,11 +291,46 @@ export function RecordDialog({patient,clinic=defaultClinic,close}:Props){
       <label>Antécédents<textarea rows={2} name="history" maxLength={1500} defaultValue={latest?.history}/></label>
       <label>Observations et soins réalisés (obligatoire)<textarea rows={4} name="notes" required maxLength={3000}/></label>
       <EditableChoice name="plan" label="Plan de traitement" hint="Choisir ou saisir un plan" max={300}
-        options={treatmentPlans} value={plan} set={setPlan} required={false}/>
+        options={treatmentPlans} value={plan} set={setPlan} required={false}
+        choose={value=>{
+          const type=devices.find(d=>value===planFor(d))
+          if(type)beginDevice(type)
+        }}/>
       <div className="odontogram-box">
         <h3>Odontogramme</h3>
-        <Odontogram states={shown} selected={selected} onSelect={choose} modified={draft.map(t=>t.tooth)}/>
-        {selected===null
+        <div className="chart-mode">
+          <button type="button" aria-pressed={!groupMode} onClick={()=>group(false)}>Dent par dent</button>
+          <button type="button" aria-pressed={groupMode} onClick={()=>beginDevice(device?.type)}>Prothèse · Solonify</button>
+        </div>
+        {device&&<div className="device-panel">
+          <div className="device-fields">
+            <label>Appareil<select value={device.type} onChange={e=>{
+              const type=e.target.value
+              if(plan===planFor(device.type))setPlan(planFor(type))
+              setDevice({...device,type,done:false});warn('')
+            }}>
+              {devices.map(d=><option key={d}>{d}</option>)}
+            </select></label>
+            <label>Statut<select value={device.done?'done':'plan'} onChange={e=>setDevice({...device,done:e.target.value==='done'})}>
+              <option value="plan">Prévu</option><option value="done">Réalisé</option>
+            </select></label>
+          </div>
+          <small>{device.done?'Un seul acte sera proposé à la facturation pour cet appareil.':'Appareil prévu, exclu de la facturation.'}</small>
+          <div className="selection-tools">
+            <strong aria-live="polite">{device.teeth.length? 'Dents ('+device.teeth.length+') · '+device.teeth.join(', '):'Aucune dent sélectionnée'}</strong>
+            {!!device.teeth.length&&<button type="button" onClick={()=>markDevice([])}>Vider</button>}
+            <button type="button" className="outline danger" onClick={()=>{
+              if(plan===planFor(device.type))setPlan('')
+              setDevice(null);group(false);warn('')
+            }}>Retirer l’appareil</button>
+          </div>
+          {groupMode&&<small>Clique sur chaque dent concernée. Un second clic la retire. L’état des dents reste inchangé.</small>}
+          {groupError&&<p role="alert">{groupError}</p>}
+        </div>}
+        <Odontogram states={shown} selected={selected} modified={draft.map(t=>t.tooth)}
+          selection={groupMode?device?.teeth:undefined} onArcade={groupMode?markDevice:undefined}
+          onSelect={groupMode&&device?n=>{if(n!==null)markDevice(toggleTooth(device.teeth,n))}:choose}/>
+        {groupMode?null:selected===null
           ? <small>Sélectionne une dent pour indiquer son état ou un soin réalisé.</small>
           : <div className="tooth-detail">
               <strong>Dent {selected}</strong>

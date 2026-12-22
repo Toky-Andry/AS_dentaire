@@ -10,6 +10,8 @@ La fenêtre utilise Edge en mode application. La base SQLite reste dans data/pro
 
 Les listes Patients et Factures affichent les créations les plus récentes en haut. Le sélecteur permet de passer aux plus anciennes ou de trier par nom du patient. Modifier un dossier ou ajouter un versement ne change pas son ordre de création. Les articles et fournisseurs sont également classés par ajout récent. Les rendez-vous restent dans l’ordre horaire et les lots dans l’ordre de péremption.
 
+La fiche patient accepte une adresse facultative. La facture affiche le nom et l’adresse actuels de la fiche, y compris en réimpression. Le numéro reste visible sous le titre. Le téléphone du cabinet et celui du patient acceptent le format local 032 00 000 00 ou international +261 32 00 000 00. La recherche accepte les deux écritures.
+
 ## Essai
 
 1. Depuis Patients, créer une fiche fictive, puis utiliser Planifier.
@@ -62,6 +64,10 @@ Le compte Assistant dentaire ne peut pas consulter ces notes dans l’applicatio
 ## Odontogramme
 
 Le dossier médical affiche un odontogramme des dents permanentes et des dents de lait (numérotation FDI). Chaque dent prend la couleur de son dernier état connu. Cliquer sur une dent affiche son historique de soins, de la plus récente à la plus ancienne. Dans Nouvelle consultation, choisir ou saisir le plan de traitement, puis sélectionner une dent, choisir son état et choisir ou saisir un soin facultatif, puis Ajouter à la consultation. Chaque consultation enregistre au plus un changement par dent. Une dent sans changement garde son état précédent. Changer de dent ou enregistrer la consultation inclut aussi la dernière saisie. Le bouton Retirer annule une modification pour cette consultation. La vue Dents de lait utilise des numéros distincts. Les pointillés indiquent les dents non évaluées. Le champ Filtrer par date (jj/mm/aaaa) du dossier limite l’historique des consultations et les ordonnances au jour indiqué. Vider le champ affiche tout. Le schéma reste à valider par le praticien.
+
+### Prothèse · Solonify
+
+Dans Nouvelle consultation, ouvrir Prothèse · Solonify ou choisir le plan correspondant. Sélectionner les positions concernées sur une même arcade. Un second clic retire la position. Pour une prothèse complète, utiliser le bouton de sélection de toute l’arcade. Une consultation peut enregistrer un appareil et des soins individuels. Les états dentaires sont conservés. Le statut Prévu ne produit aucune ligne pour l’appareil. Le statut Réalisé propose un acte unique en facturation. Éviter de ressaisir le même appareil comme soin individuel ou acte manuel.
 
 ## Ordonnances
 

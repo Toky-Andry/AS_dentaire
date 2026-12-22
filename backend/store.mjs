@@ -1,3 +1,5 @@
+import {devices,deviceLabel} from '../src/device.ts'
+import {formatPhone,validPhone} from '../src/phone.ts'
 import {existsSync} from 'node:fs'
 import {keysFor,connect} from './protected.mjs'
 import {createBackups} from './backups.mjs'
@@ -47,6 +49,11 @@ export function openStore(file,backupRoot) {
       history TEXT NOT NULL, notes TEXT NOT NULL, plan TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS patient_notes ON consultations(patient,id);
+    CREATE TABLE IF NOT EXISTS dental_devices (
+      consultation INTEGER PRIMARY KEY REFERENCES consultations(id),
+      type TEXT NOT NULL, teeth TEXT NOT NULL, done INTEGER NOT NULL CHECK(done IN (0,1)),
+      label TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS tooth_events (
       consultation INTEGER NOT NULL REFERENCES consultations(id),
       tooth INTEGER NOT NULL, state TEXT NOT NULL, care TEXT NOT NULL,
@@ -120,23 +127,32 @@ export function openStore(file,backupRoot) {
       JOIN consultations c ON c.id=t.consultation WHERE c.patient=? ORDER BY t.tooth`).all(patient)
     const grouped=new Map(entries.map(e=>[e.id,[]]))
     for(const {consultation,...change} of changes) grouped.get(consultation).push(change)
-    return entries.map(entry=>({...entry,teeth:grouped.get(entry.id)}))
+    const appliances=db.prepare(`SELECT d.* FROM dental_devices d JOIN consultations c ON c.id=d.consultation
+      WHERE c.patient=?`).all(patient)
+    const byVisit=new Map(appliances.map(d=>[d.consultation,{type:d.type,teeth:JSON.parse(d.teeth),done:!!d.done}]))
+    return entries.map(entry=>({...entry,teeth:grouped.get(entry.id),device:byVisit.get(entry.id)??null}))
   }
   function acts(patient){
     check(patientExists(patient),'Patient introuvable')
-    // A tooth identifies one act per consultation. Zero represents a plan without a tooth.
+    // A tooth identifies one act per consultation. Zero represents a single device or a plan without a tooth.
     return db.prepare(`
       WITH candidates AS (
         SELECT c.id AS consultation,c.created,t.tooth,trim(t.care) AS label
         FROM consultations c JOIN tooth_events t ON t.consultation=c.id
         WHERE c.patient=:patient AND trim(t.care)<>''
         UNION ALL
+        SELECT c.id,c.created,0,d.label FROM consultations c JOIN dental_devices d ON d.consultation=c.id
+        WHERE c.patient=:patient AND d.done=1
+        UNION ALL
         SELECT c.id,c.created,0,trim(c.plan) FROM consultations c
-        WHERE c.patient=:patient AND trim(c.plan)<>'' AND NOT EXISTS (
+        WHERE c.patient=:patient AND trim(c.plan)<>''
+          AND NOT EXISTS (SELECT 1 FROM dental_devices d WHERE d.consultation=c.id)
+          AND NOT EXISTS (
           SELECT 1 FROM tooth_events t WHERE t.consultation=c.id AND trim(t.care)<>''
         )
       )
-      SELECT a.consultation,a.created,NULLIF(a.tooth,0) AS tooth,substr(a.label,1,100) AS label
+      SELECT a.consultation,a.created,NULLIF(a.tooth,0) AS tooth,substr(a.label,1,100) AS label,
+        EXISTS(SELECT 1 FROM dental_devices d WHERE d.consultation=a.consultation AND a.tooth=0) AS device
       FROM candidates a LEFT JOIN billed_acts b ON b.consultation=a.consultation AND b.tooth=a.tooth
       WHERE b.invoice IS NULL ORDER BY a.consultation DESC,a.tooth
     `).all({patient})
@@ -156,7 +172,10 @@ export function openStore(file,backupRoot) {
     }
     db.exec("UPDATE accounts SET role='Dentiste' WHERE role='Administrateur'")
     db.exec("UPDATE accounts SET role='Assistant' WHERE role='Accueil'")
-    db.exec('PRAGMA user_version=13')
+    if(!db.prepare('PRAGMA table_info(patients)').all().some(col=>col.name==='address')){
+      db.exec("ALTER TABLE patients ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+    }
+    db.exec('PRAGMA user_version=15')
   })
   function insertPayment({id,amount,method,expectedBalance},author){
     check(Number.isSafeInteger(id)&&Number.isSafeInteger(amount)&&amount>0,'Montant invalide')
@@ -177,7 +196,7 @@ export function openStore(file,backupRoot) {
 
   function invoiceList(patient){
     if(patient!==undefined) check(patientExists(patient),'Patient introuvable')
-    const rows=db.prepare(`SELECT i.*,p.name FROM invoices i JOIN patients p ON p.id=i.patient
+    const rows=db.prepare(`SELECT i.*,p.name,p.address FROM invoices i JOIN patients p ON p.id=i.patient
       ${patient===undefined?'':'WHERE i.patient=?'} ORDER BY i.id DESC`).all(...(patient===undefined?[]:[patient]))
     const lines=db.prepare(`SELECT l.invoice,l.label,l.tooth,l.amount,b.consultation
       FROM invoice_lines l LEFT JOIN billed_acts b ON b.invoice=l.invoice AND b.position=l.position
@@ -208,7 +227,7 @@ export function openStore(file,backupRoot) {
   return {
     record,
     acts,
-    consult({patient,previous,allergies,history,notes,plan,teeth=[]},author){
+    consult({patient,previous,allergies,history,notes,plan,teeth=[],device=null},author){
       check(Array.isArray(teeth)&&teeth.length<=validTeeth.size,'Odontogramme invalide')
       const seen=new Set()
       for(const change of teeth){
@@ -224,6 +243,18 @@ export function openStore(file,backupRoot) {
           .run(patient,field(author,80),new Date().toISOString(),field(allergies,500,0),field(history,1500,0),field(notes,3000),field(plan,1500,0))
         const insert=db.prepare('INSERT INTO tooth_events(consultation,tooth,state,care) VALUES(?,?,?,?)')
         for(const {tooth,state,care} of teeth) insert.run(result.lastInsertRowid,tooth,state,field(care,300,0))
+        if(device!==null){
+          const {type,teeth:positions,done}=device
+          check(devices.includes(type)&&typeof done==='boolean','Type ou statut de l’appareil invalide')
+          check(Array.isArray(positions)&&positions.length>0&&new Set(positions).size===positions.length,'Sélection dentaire invalide')
+          const arch=[...dental.permanent,...dental.primary].find(row=>positions.every(n=>row.includes(n)))
+          check(arch,'Sélectionne les dents d’une seule arcade et d’une seule dentition.')
+          const ordered=arch.filter(n=>positions.includes(n))
+          check(type!=='Prothèse amovible complète'||ordered.length===arch.length,'Sélectionne toute l’arcade pour une prothèse complète.')
+          const label=deviceLabel({type,teeth:ordered,done})
+          db.prepare('INSERT INTO dental_devices(consultation,type,teeth,done,label) VALUES(?,?,?,?,?)')
+            .run(result.lastInsertRowid,type,JSON.stringify(ordered),Number(done),label)
+        }
         return record(patient)
       })
     },
@@ -348,8 +379,9 @@ export function openStore(file,backupRoot) {
       }
       const name=clean(data.name,100,2,'Nom du cabinet invalide')
       const address=clean(data.address??'',300,0,'Adresse trop longue')
-      const phone=clean(data.phone??'',30,0,'Téléphone invalide')
-      check(!phone || (/^\+?[\d ()-]+$/.test(phone) && phone.replace(/\D/g,'').length >= 6),'Téléphone invalide')
+      const rawPhone=clean(data.phone??'',30,0,'Téléphone invalide')
+      check(validPhone(rawPhone)||rawPhone===db.prepare('SELECT phone FROM clinic WHERE id=1').get()?.phone,'Téléphone invalide. Indiquez 9 chiffres après +261.')
+      const phone=formatPhone(rawPhone)
       db.prepare(`INSERT INTO clinic(id,name,address,phone) VALUES(1,?,?,?)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,address=excluded.address,phone=excluded.phone`).run(name,address,phone)
       return {name,address,phone}
@@ -366,14 +398,19 @@ export function openStore(file,backupRoot) {
     },
     savePatient(p) {
       const name = field(p.name,100,2)
-      const phone = field(p.phone,24,0)
-      check(!phone || (/^\+?[\d ()-]+$/.test(phone) && phone.replace(/\D/g,'').length >= 6),'Téléphone invalide')
+      const rawPhone=field(p.phone,30,0)
       return transaction(() => {
-        const id = p.id ?? 0
-        check(Number.isSafeInteger(id) && id >= 0)
-        check(!db.prepare('SELECT id FROM patients WHERE name=? COLLATE NOCASE AND phone=? AND id<>?').get(name,phone,id),'Cette fiche existe déjà')
-        if (!id) return db.prepare('INSERT INTO patients(name,phone) VALUES(?,?)').run(name,phone).lastInsertRowid
-        check(db.prepare('UPDATE patients SET name=?,phone=? WHERE id=?').run(name,phone,id).changes)
+        const id=p.id??0
+        check(Number.isSafeInteger(id)&&id>=0)
+        const existing=id?db.prepare('SELECT address,phone FROM patients WHERE id=?').get(id):null
+        check(!id||existing,'Patient introuvable')
+        check(validPhone(rawPhone)||rawPhone===existing?.phone,'Téléphone invalide. Indiquez 9 chiffres après +261.')
+        const phone=formatPhone(rawPhone)
+        const address=field(p.address??existing?.address??'',300,0)
+        const similar=db.prepare('SELECT phone FROM patients WHERE name=? COLLATE NOCASE AND id<>?').all(name,id)
+        check(!similar.some(row=>formatPhone(row.phone)===phone),'Cette fiche existe déjà')
+        if(!id)return db.prepare('INSERT INTO patients(name,phone,address) VALUES(?,?,?)').run(name,phone,address).lastInsertRowid
+        db.prepare('UPDATE patients SET name=?,phone=?,address=? WHERE id=?').run(name,phone,address,id)
         return id
       })
     },

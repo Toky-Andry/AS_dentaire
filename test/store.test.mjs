@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {openStore,InputError} from '../backend/store.mjs'
 
 const day='2026-12-21'
-const patient={name:'Patient Exemple',phone:'000 000 000'}
+const patient={name:'Patient Exemple',phone:'032 00 000 00'}
 const visit={day,patient:1,start:540,duration:30,reason:'Contrôle'}
 function setup(t){
   const db=openStore(':memory:')

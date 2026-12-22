@@ -8,13 +8,13 @@ import {ClinicHeader,doctorName,defaultClinic,type Clinic} from './Clinic'
 
 type InvoiceLine={consultation?:number,label:string,tooth:number|null,amount:number}
 type Payment={id:number,invoice:number,name:string,author:string,created:string,method:string,amount:number,balance:number}
-type Invoice={id:number,patient:number,name:string,author:string,created:string,status:string,currency:'EUR'|'MGA',lines:InvoiceLine[],total:number,paid:number,balance:number,payments:Payment[]}
+type Invoice={id:number,patient:number,name:string,address?:string,author:string,created:string,status:string,currency:'EUR'|'MGA',lines:InvoiceLine[],total:number,paid:number,balance:number,payments:Payment[]}
 const money=(amount:number,currency='MGA')=>currency==='EUR'
   ?(amount/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})
   :amount.toLocaleString('fr-FR')+' Ar'
 const date=(value:string)=>new Date(value).toLocaleString('fr-FR')
 const message=(e:unknown)=>e instanceof Error?e.message:'Erreur locale'
-type Act={consultation:number,created:string,label:string,tooth:number|null}
+type Act={device:number,consultation:number,created:string,label:string,tooth:number|null}
 type Draft={label:string,tooth:string,amount:string,consultation?:number}
 const blank=():Draft=>({label:'',tooth:'',amount:''})
 const teeth=[...dental.permanent.flat(),...dental.primary.flat()]
@@ -43,9 +43,9 @@ export function ReceiptContent({payment:p,total,currency='MGA',clinic=defaultCli
 export function InvoiceContent({invoice:inv,clinic=defaultClinic}:{invoice:Invoice,clinic?:Clinic}){
   return <div className="voucher">
     <ClinicHeader clinic={clinic}/>
-    <h2 id="invoice-title">Facture nº {inv.id}</h2>
-    <small>{date(inv.created)} · {inv.author}</small>
-    <p>Patient · <strong>{inv.name}</strong></p>
+    <h2 id="invoice-title">Facture de {inv.name}</h2>
+    <small>Facture nº {inv.id} · {date(inv.created)} · {inv.author}</small>
+    {inv.address&&<p className="invoice-address">{inv.address}</p>}
     <ul className="invoice-lines">{inv.lines.map((l,i)=><li key={i}>{l.label}{l.tooth?' · Dent '+l.tooth:''} · {money(l.amount,inv.currency)}</li>)}</ul>
     <dl>
       <dt>Total de la facture</dt><dd>{money(inv.total,inv.currency)}</dd>
@@ -197,7 +197,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
       {!list&&!error&&<p>Chargement…</p>}
       {visible?.length===0&&<p>{patients.length?'Aucune facture pour cette sélection.':'Crée une fiche patient pour commencer.'}</p>}
       {visible?.map(inv=><section key={inv.id} className="invoice">
-        <div className="line"><div className="grow"><strong>{inv.name}</strong>
+        <div className="line"><div className="grow"><strong>Facture de {inv.name}</strong>
           <small>Facture nº {inv.id} · {date(inv.created)} · {inv.author}</small></div>
           <span className={'chip '+(inv.balance===0?'paid':'')}>{inv.status}</span>
           <button className="outline" onClick={()=>{fail('');choose(inv);setMode('invoice')}}><Printer/>Imprimer</button>
@@ -231,7 +231,7 @@ export function Billing({patients,clinic=defaultClinic}:{patients:{id:number,nam
               {available.map(a=>{
                 const selected=lines.some(l=>l.consultation===a.consultation&&l.tooth===String(a.tooth??''))
                 return <button type="button" key={a.consultation+'-'+a.tooth} disabled={busy||selected||lines.length>=30} onClick={()=>addAct(a)}>
-                  <span><strong>{a.label}</strong>{a.tooth?' · Dent '+a.tooth:' · Plan à confirmer'}<small>Consultation nº {a.consultation} · {date(a.created)}</small></span>
+                  <span><strong>{a.label}</strong>{a.tooth?' · Dent '+a.tooth:a.device?' · Réalisé':' · Plan à confirmer'}<small>Consultation nº {a.consultation} · {date(a.created)}</small></span>
                   <span>{selected?'Ajouté':'+ Ajouter'}</span>
                 </button>
               })}

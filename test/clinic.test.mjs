@@ -20,7 +20,7 @@ test('Paramètres du cabinet : valeurs par défaut, validation et persistance',t
     assert.throws(()=>db.saveClinic(data),InputError)
   }
   const saved=db.saveClinic({name:'Cabinet Fictif',address:'1 rue Test\nAntananarivo',phone:'020 00 000 00'})
-  assert.deepEqual(saved,{name:'Cabinet Fictif',address:'1 rue Test\nAntananarivo',phone:'020 00 000 00'})
+  assert.deepEqual(saved,{name:'Cabinet Fictif',address:'1 rue Test\nAntananarivo',phone:'+261 20 00 000 00'})
   db.saveClinic({name:'Cabinet Fictif',address:'',phone:''})
   assert.deepEqual({...db.clinic()},{name:'Cabinet Fictif',address:'',phone:''})
   db.close()
@@ -38,7 +38,7 @@ test('En-tête des documents et modification réservée à l’administrateur',a
   const view=renderToStaticMarkup(createElement(ClinicHeader,{clinic:{name:'Cabinet Fictif',address:'1 rue Test',phone:'020 00 000 00'}}))
   assert.match(view,/Cabinet Fictif/)
   assert.match(view,/1 rue Test/)
-  assert.match(view,/020 00 000 00/)
+  assert.match(view,/\+261 20 00 000 00/)
   const server=createApp(openStore(':memory:'))
   t.after(()=>server.close())
   await once(server,'listening')

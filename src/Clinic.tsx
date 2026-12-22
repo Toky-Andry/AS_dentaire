@@ -1,3 +1,5 @@
+import {PhoneInput} from './PhoneInput'
+import {formatPhone} from './phone'
 import {useEffect,useState,type FormEvent} from 'react'
 import {api} from './Access'
 
@@ -15,7 +17,7 @@ export function ClinicHeader({clinic=defaultClinic}:{clinic?:Clinic}){
     <div>
       <strong>{clinic.name}</strong>
       {clinic.address&&<span>{clinic.address}</span>}
-      {clinic.phone&&<span>{clinic.phone}</span>}
+      {clinic.phone&&<span>{formatPhone(clinic.phone)}</span>}
     </div>
   </header>
 }
@@ -46,7 +48,7 @@ export function ClinicSettings({clinic,saved}:{clinic:Clinic,saved:(clinic:Clini
       <form key={current.name+current.address+current.phone} onSubmit={submit}>
         <label>Nom du cabinet<input name="name" required minLength={2} maxLength={100} defaultValue={current.name}/></label>
         <label>Adresse (facultatif)<textarea name="address" rows={3} maxLength={300} defaultValue={current.address}/></label>
-        <label>Téléphone (facultatif)<input name="phone" type="tel" maxLength={30} defaultValue={current.phone}/></label>
+        <PhoneInput initial={current.phone}/>
         {error&&<p role="alert">{error}</p>}
         <div className="actions"><button className="primary" disabled={busy}>{busy?'Enregistrement…':'Enregistrer'}</button></div>
       </form>
