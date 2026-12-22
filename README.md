@@ -35,6 +35,8 @@ Pour découvrir les écrans sans modifier la base locale, ouvrir AS-Dentaire-Dem
 
 Le tableau de bord regroupe les visites du jour et les quatre prochaines visites prévues à partir de demain. Les boutons Arrivée, Commencer et Terminer font progresser chaque visite. La salle d’attente affiche les patients en attente et en consultation du jour. Dans Agenda, le crayon permet de déplacer une visite encore prévue. Un conflit conserve la réservation initiale.
 
+Dans Agenda, le bouton Imprimer ouvre une feuille avec l’en-tête du cabinet et les rendez-vous non annulés du jour, triés par heure. Le bouton Imprimer de la feuille ouvre la boîte d’impression du navigateur.
+
 Après une mise à jour, arrêter le service existant avec Ctrl+C puis le relancer pour servir les nouveaux fichiers.
 
 ## Comptes locaux

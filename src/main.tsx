@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {CalendarDays,Users,ChevronLeft,ChevronRight,Plus,Search,X,UserPlus,CalendarPlus,Clock3,CheckCheck,HardDrive,SquarePen,ArrowRight,CalendarCheck2} from 'lucide-react'
+import {createPortal} from 'react-dom'
+import {CalendarDays,Users,ChevronLeft,ChevronRight,Plus,Search,X,UserPlus,CalendarPlus,Clock3,CheckCheck,HardDrive,SquarePen,ArrowRight,CalendarCheck2,Printer} from 'lucide-react'
 import './style.css'
 import {RecordDialog} from './RecordDialog'
 import {Access,Team,api,roleLabel,type Session} from './Access'
@@ -9,7 +10,7 @@ import {Dashboard} from './Dashboard'
 import {Stock} from './Stock'
 import {Backups} from './Backups'
 import {DatabaseBackup,Package,Settings} from 'lucide-react'
-import {ClinicSettings,defaultClinic,type Clinic} from './Clinic'
+import {ClinicSettings,ClinicHeader,defaultClinic,type Clinic} from './Clinic'
 import {Finance} from './Finance'
 import {Wallet} from 'lucide-react'
 import {Billing} from './Billing'
@@ -64,7 +65,9 @@ function App({user,logout}:Session){
   const [busy,lock]=useState(false)
   const [ready,setReady]=useState(false)
   const [clinic,setClinic]=useState<Clinic>(defaultClinic)
+  const [printing,setPrinting]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
+  const daySheet=useRef<HTMLDialogElement>(null)
   const generation=useRef(0)
   async function refresh(date:string){
     const version=++generation.current
@@ -76,6 +79,7 @@ function App({user,logout}:Session){
   useEffect(()=>{setReady(false);fail('');void refresh(day)},[day])
   useEffect(()=>{api('clinic').then(setClinic).catch(()=>{})},[])
   useEffect(()=>{if(modal) dialog.current?.showModal()},[modal])
+  useEffect(()=>{if(printing) daySheet.current?.showModal()},[printing])
   const {patients,visits}=state
   function open(kind:'patient'|'visit',p?:Patient){
     setEdit(undefined);choose(p);fail('');show(kind)
@@ -142,7 +146,8 @@ function App({user,logout}:Session){
           <article>
             {waiting?<h2>Patients présents</h2>:<div className="line day"><button aria-label="Jour précédent" onClick={()=>shift(-1)}><ChevronLeft/></button><button aria-label="Jour suivant" onClick={()=>shift(1)}><ChevronRight/></button>
             <strong className="cap">{label(parse(day),{weekday:'long',day:'numeric',month:'long'})}</strong>
-            <button className="outline" onClick={()=>setDay(today())}>Aujourd’hui</button></div>}
+            <button className="outline" onClick={()=>setDay(today())}>Aujourd’hui</button>
+            {!waiting&&<button className="outline no-print" onClick={()=>setPrinting(true)}><Printer/>Imprimer</button>}</div>}
             {waiting&&!visible.length&&<div className="empty"><Armchair/><h2>La salle est vide</h2><p>Indique l’arrivée d’un patient depuis l’agenda.</p><button className="outline" onClick={()=>go('agenda')}>Voir l’agenda</button></div>}
             {!waiting&&visits.length===0&&<div className="empty"><CalendarCheck2/><h2>Journée disponible</h2><p>{patients.length?'Aucun rendez-vous pour cette date.':'Crée une première fiche pour planifier une visite.'}</p>{patients.length?addVisit:addPatient}</div>}
             {visible.map(v=><div className="row" key={v.id}><div className="time"><strong>{clock(v.start)}</strong><small>{clock(v.start+v.duration)}</small></div>
@@ -165,6 +170,18 @@ function App({user,logout}:Session){
       </div>)}
     </main>
     {record&&<RecordDialog patient={record} clinic={clinic} close={()=>viewRecord(undefined)}/>}
+    {printing&&createPortal(<dialog className="record print-sheet" ref={daySheet} aria-labelledby="day-title" onCancel={e=>{e.preventDefault();setPrinting(false)}}>
+      <div className="voucher">
+        <ClinicHeader clinic={clinic}/>
+        <h2 id="day-title">Rendez-vous du {label(parse(day),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h2>
+        <small>{active.length} rendez-vous</small>
+        {active.length===0?<p>Aucun rendez-vous pour cette date.</p>:
+          <ol>{[...active].sort((a,b)=>a.start-b.start).map(v=><li key={v.id}>
+            <b>{clock(v.start)}–{clock(v.start+v.duration)}</b> · {v.name}{v.phone?` · ${v.phone}`:''}<br/>{v.reason} · {v.duration} min · {v.status}</li>)}</ol>}
+        <div className="doc-footer"><small>Document de démonstration · Sans valeur comptable</small></div>
+      </div>
+      <div className="actions no-print"><button onClick={()=>setPrinting(false)}>Fermer</button><button className="primary" onClick={()=>window.print()}><Printer/>Imprimer</button></div>
+    </dialog>,document.body)}
     {modal&&<dialog ref={dialog} onCancel={()=>show(null)} aria-labelledby="title">
       <div className="line"><h2 id="title">{modal==='visit'?(edit?'Modifier le rendez-vous':'Nouveau rendez-vous'):person?'Modifier la fiche':'Nouveau patient'}</h2><button aria-label="Fermer" onClick={()=>show(null)}><X/></button></div>
       {error&&<p role="alert">{error}</p>}
