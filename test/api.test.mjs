@@ -25,4 +25,12 @@ test('API locale, protection de session et réservation',async t=>{
   assert.equal((await post('/visits',visit)).status,200)
   assert.equal((await post('/visits',visit)).status,400)
   assert.equal((await fetch(url,{headers}).then(r=>r.json())).visits[0].name,'Test Exemple')
+  const [invoice]=await (await post('/invoices',{patient:id,currency:'MGA',lines:[{label:'Test',amount:68000}]})).json()
+  const deposit={id:invoice.id,method:'Espèces',amount:20000,expectedBalance:68000,author:'Autre'}
+  const attempts=await Promise.all([post('/payments',deposit),post('/payments',deposit)])
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,400])
+  const [updated]=await (await fetch(origin+'/invoices',{headers})).json()
+  assert.equal(updated.balance,48000)
+  assert.equal(updated.payments[0].author,'admin')
+  assert.equal((await post('/invoices/status',{id:invoice.id,status:'Payée'})).status,404)
 })

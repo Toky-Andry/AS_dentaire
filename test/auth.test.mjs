@@ -70,3 +70,31 @@ test('Expiration sur horloge simulée et limitation des tentatives',async t=>{
   now+=60001
   assert.equal((await service.start(admin,false)).user.login,'admin')
 })
+
+test('Dossier clinique réservé au dentiste, versionné et isolé par patient',async t=>{
+  const request=await client(t)
+  const login=async (path,data)=>(await (await request(path,'',data)).json()).key
+  const adminKey=await login('setup',admin)
+  const dentist={...staff,role:'Dentiste',login:'dentiste1'}
+  for(const account of [staff,dentist])assert.equal((await request('accounts',adminKey,account)).status,200)
+  const reception=await login('login',staff)
+  const key=await login('login',dentist)
+  for(const name of ['Exemple A','Exemple B']) await request('patients',reception,{name,phone:''})
+  const note={patient:1,previous:0,author:'autre',notes:'Note confidentielle',plan:'Prochaine séance',allergies:'Non renseignées',history:''}
+  for(const token of [reception,adminKey]){
+    assert.equal((await request('record?patient=1',token)).status,403)
+    assert.equal((await request('record',token,note)).status,403)
+  }
+  const [first]=await (await request('record',key,note)).json()
+  assert.equal(first.author,dentist.login)
+  assert.equal((await request('record',key,note)).status,400)
+  assert.equal((await request('record',key,{...note,patient:3})).status,400)
+  const second={...note,previous:first.id,allergies:'Exemple fictif',notes:'Suivi'}
+  assert.equal((await request('record',key,second)).status,200)
+  const list=await (await request('record?patient=1',key)).json()
+  assert.equal(list.length,2)
+  assert.equal(list[0].allergies,second.allergies)
+  assert.deepEqual(list[1],first)
+  assert.deepEqual(await (await request('record?patient=2',key)).json(),[])
+  assert.doesNotMatch(await (await request('state?day=2026-12-21',reception)).text(),/confidentielle|allergies/)
+})

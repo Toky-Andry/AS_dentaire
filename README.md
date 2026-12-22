@@ -44,3 +44,21 @@ Au premier démarrage de la version persistante, la première personne qui confi
 Depuis Personnel, l’administrateur crée, désactive et réactive des comptes Accueil ou Dentiste. Ces deux rôles disposent pour le moment des mêmes accès aux patients et aux rendez-vous. Le compte administrateur reste actif. Chaque désactivation invalide les sessions du compte sur le serveur. Les écrans ouverts contrôlent la session toutes les 30 secondes environ. La session se ferme après 15 minutes sans activité. Utiliser Déconnexion avant de quitter le poste. Les formulaires non enregistrés sont perdus à la déconnexion.
 
 La base SQLite reste lisible directement par un utilisateur ayant accès au fichier. Protéger le poste Windows. Réserver cette version aux tests avec des données fictives. Le mode démo contourne uniquement la connexion de sa base temporaire séparée.
+
+## Consultations fictives
+
+Se connecter avec un compte Dentiste créé dans Personnel, puis choisir Patients → Dossier médical → Nouvelle consultation. Le mode démo ouvre aussi les dossiers fictifs. Chaque consultation est datée à l’enregistrement et conserve le nom du compte, les observations, les allergies, les antécédents et le plan de traitement saisis. Une nouvelle consultation reprend les allergies et les antécédents du dernier enregistrement. Elle ne modifie pas les entrées précédentes.
+
+Les comptes Accueil et Administrateur ne peuvent pas consulter ces notes dans l’application. Ils voient toujours les informations administratives et le motif des rendez-vous. Éviter tout détail clinique dans ce champ. La base reste non chiffrée. Aucune donnée réelle ne doit être utilisée.
+
+## Odontogramme
+
+Le dossier médical affiche un odontogramme des dents permanentes et des dents de lait (numérotation FDI). Chaque dent prend la couleur de son dernier état connu. Cliquer sur une dent affiche son historique de soins, de la plus récente à la plus ancienne. Dans Nouvelle consultation, sélectionner une dent, choisir son état et saisir un soin facultatif, puis Ajouter à la consultation. Chaque consultation enregistre au plus un changement par dent. Une dent sans changement garde son état précédent. Changer de dent ou enregistrer la consultation inclut aussi la dernière saisie. Le bouton Retirer annule une modification pour cette consultation. La vue Dents de lait utilise des numéros distincts. Les pointillés indiquent les dents non évaluées. Le schéma reste à valider par le praticien.
+
+## Facturation de démonstration
+
+Les nouvelles factures utilisent des Ariary entiers. Les factures de l’ancienne version restent en centimes d’euro, consultables en lecture seule. Aucune conversion de devise n’est effectuée.
+
+Dans Facturation, sélectionner Nouvelle facture, choisir un patient et ajouter les actes. Dans le même formulaire, renseigner le montant payé ou cliquer sur Tout payer, puis choisir le mode de paiement. Laisser le montant vide ou à zéro pour différer le paiement. Enregistrer la facture valide également le premier versement et ouvre son reçu. Ajouter un versement reste disponible sur les factures avec un solde à régler. Le mode de paiement est une indication manuelle sans connexion à une banque ou à un opérateur. Le versement est définitif dans cette version. Chaque reçu conserve le nom et le solde au moment du paiement. Cliquer sur son numéro pour le réimprimer.
+
+Pour tester avec npm.cmd run demo, ouvrir la facture de Mia Exemple (68 000 Ar, dont 20 000 Ar déjà reçus). Les données de la démo sont temporaires. Les reçus sont des exemples sans valeur comptable.

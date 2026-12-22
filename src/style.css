@@ -109,3 +109,129 @@ h2{font-size:19px}
 .staff{align-self:start}
 input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #067569;outline-offset:2px}
 @media(max-width:920px){.profile{display:flex;flex-direction:row;align-items:center;margin:0;padding:0;border:none}.profile small{display:block}.profile button{padding:8px}}
+.record{width:min(680px,95vw);max-height:90dvh;overflow:auto}
+.record>.line{margin-bottom:6px}
+.record>.line>svg{color:var(--teal)}
+.clinical{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:22px 0}
+.clinical div{padding:15px;background:#eff7f6;border-radius:10px}
+.record p{white-space:pre-wrap;overflow-wrap:anywhere;color:#385161;line-height:1.55;margin:7px 0}
+.record section{padding:17px 0;border-bottom:1px solid var(--line)}
+.record details{font-size:14px;margin-top:14px}
+.record summary{color:var(--teal);cursor:pointer;font-weight:600}
+.record textarea{font:inherit;font-weight:400;color:inherit;resize:vertical;border:1px solid #c7d8df;padding:10px;border-radius:8px;width:100%;min-height:54px}
+.record textarea:focus-visible{outline:2px solid var(--teal)}
+.record .actions{justify-content:end}
+.odontogram{margin:10px 0 6px}
+.arches{display:grid;gap:8px;justify-items:center}
+.arch{display:flex;gap:2px;width:100%;align-items:end}
+.bite{height:1px;width:80%;background:var(--line)}
+.tooth{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:3px 0;background:transparent;border-radius:9px}
+.tooth:hover{background:#eef5f6}
+.tooth small{font-size:11px;color:#4a6172;font-weight:600;line-height:1;margin:0}
+.tooth svg{width:100%;max-width:26px;height:auto}
+.tooth.gap{margin-left:10px}
+.tooth.selected-tooth{background:#e4f5f1;box-shadow:0 0 0 2px var(--teal)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:11px;height:11px;border-radius:3px;border:1px solid #3b5568;display:inline-block}
+.tooth-detail{background:#eff7f6;border-radius:10px;padding:12px 14px;margin-top:12px}
+.tooth-detail ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}
+.tooth-detail li{background:white;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:14px;color:#385161}
+.tooth-detail li b{color:#193449}
+.tooth-detail .line{align-items:end;flex-wrap:wrap;margin-top:10px}
+.tooth-detail label{font-size:13px}
+.tooth-detail .actions{justify-content:end;margin-top:10px}
+.tooth-detail .actions button{padding:8px 12px;font-size:14px}
+.draft-list{font-size:13px;margin-top:10px}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid #3b5568;color:#193449}
+.odontogram-box{margin:18px 0}
+.odontogram-box h3{background:none;padding:0;margin:0 0 8px;font-size:15px;letter-spacing:-.2px;text-transform:none;color:#193449}
+.record>div.actions{justify-content:flex-start}
+.invoice{padding:15px 0;border-top:1px solid var(--line)}
+.invoice:first-of-type{border-top:0}
+.invoice-lines{list-style:none;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:#385161}
+.chip.total{font-size:13px}
+.chip.paid{background:#e4f5ee;border-color:#166149;color:#166149}
+.invoice-line{display:grid;grid-template-columns:minmax(0,1fr) 96px 130px 44px;gap:8px;align-items:end}
+.invoice-line label,.rx-line label{font-size:13px}
+.invoice-line button,.rx-line button{padding:9px}
+.total{margin-left:auto;text-align:right}
+.rx-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 110px 44px;gap:8px;align-items:end}
+.rx-item ol{padding-left:20px;color:#385161;font-size:14px;display:grid;gap:6px;margin:8px 0;overflow-wrap:anywhere}
+.print-sheet{width:min(640px,95vw)}
+.print-sheet ol{padding-left:22px;display:grid;gap:12px;color:#385161;line-height:1.5}
+.print-sheet li b{color:#193449;font-size:16px}
+@media(max-width:620px){.invoice-line,.rx-line{grid-template-columns:1fr 1fr}.invoice-line button,.rx-line button{grid-column:span 2}}
+@media print{
+  body> :not(dialog.print-sheet){display:none!important}
+  dialog.print-sheet{display:block;position:static;width:100%;max-height:none;overflow:visible;border:0;box-shadow:none;padding:0;background:white;color:#000}
+  dialog.print-sheet::backdrop{display:none}
+  .no-print{display:none!important}
+}
+/* Odontogramme */
+.record:not(.print-sheet){width:min(805px,95vw)}
+.chartHead{display:flex;gap:3px;background:#edf3f5;border-radius:10px;width:fit-content;padding:3px;margin:0 auto 14px}
+.chartHead button{font-size:13px;background:transparent;padding:8px 15px;color:#506879}
+.chartHead button[aria-pressed=true]{background:white;color:#07695e;box-shadow:0 1px 3px #19344920}
+.archScroll{overflow-x:auto;padding:4px}
+.arches{min-width:472px;margin:auto;gap:6px}
+.arches.milk{max-width:510px;min-width:305px}
+.sides{display:flex;justify-content:space-between;width:100%;margin-bottom:4px}
+.sides small{font-size:12px}
+.arch{padding:4px 3px;gap:4px}
+.arch.upper{padding-bottom:11px;border-bottom:1px dashed #aac2cd}
+.arch.lower{align-items:flex-start}
+.lower .tooth{flex-direction:column-reverse}
+.lower svg{transform:scaleY(-1)}
+.tooth{padding:6px 0;gap:6px;color:#446174;border-radius:7px}
+.tooth svg{max-width:32px;fill:var(--enamel)}
+.tooth small{font-size:12px}
+.tooth.modified small{color:#00685e;text-decoration:underline 2px;text-underline-offset:3px}
+.tooth[data-state="Non évaluée"] svg path:first-child{stroke-dasharray:3 2}
+[data-state="Non évaluée"]{--enamel:#edf2f6}
+[data-state="Saine"]{--enamel:white}
+[data-state="Carie"]{--enamel:#ffa497}
+[data-state="En traitement"]{--enamel:#ffd68a}
+[data-state="Obturée"]{--enamel:#87dac6}
+[data-state="Couronne"]{--enamel:#d3c0f3}
+[data-state="Implant"]{--enamel:#a8c9f0}
+[data-state="Absente"]{--enamel:#d6dbe0}
+.legend small{display:flex;align-items:center;gap:5px;font-size:12px}
+.legend i,.chip[data-state]{background:var(--enamel)}
+.tooth-detail li,.draft-list{overflow-wrap:anywhere}
+.tooth-detail .line label{min-width:min(100%,180px)}
+.tooth-detail .line label:last-child{flex-grow:2}
+.record .actions{flex-wrap:wrap}
+.billing .line,.billFilters,.balance,.payment{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.billing .line .grow{min-width:140px}
+.billFilters{margin:18px 0;border:1px solid var(--line);border-radius:10px;padding:4px 14px}
+.billFilters input[type=search]{min-width:170px}
+.billFilters label{display:flex;align-items:center;flex:none;font-size:13px;color:var(--muted)}
+.billFilters input[type=checkbox]{width:auto;accent-color:var(--teal)}
+.invoice-lines li,.voucher{overflow-wrap:anywhere}
+.balance{background:#eff7f6;padding:12px;border-radius:9px;font-size:14px;gap:20px}
+.balance strong{margin-left:auto;color:var(--teal)}
+.payment{font-size:14px;padding-top:8px}
+.payment small{margin-right:auto}
+.voucher h2{margin:18px 0 5px;font-size:23px}
+.voucher dl{display:grid;grid-template-columns:1fr auto;gap:14px;border-block:1px solid var(--line);padding:20px 0}
+.voucher dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.voucher{margin-bottom:24px}
+@media print{
+  dialog.print-sheet:has(.voucher){inset:auto;position:static;width:100%;max-width:none;margin:0;padding:8mm}
+  .voucher,.voucher small,.voucher p{color:black}
+}
+.billDialog .total{font-weight:500;font-size:14px}
+.billDialog .total b,#balance-info b{font-size:18px;margin-left:8px;font-variant-numeric:tabular-nums}
+.billDialog form>.line{flex-wrap:wrap}
+.settlement{background:#eff7f6;border:1px solid #d7ebe7;border-radius:13px;padding:16px}
+.settlementInputs{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:end}
+.paidInput{position:relative;margin-top:8px}
+.paidInput input{padding-right:110px;font-variant-numeric:tabular-nums}
+.paidInput button{position:absolute;right:5px;top:50%;transform:translateY(-50%);font-size:12px;padding:7px 9px;color:#04665b;background:#ddf2ec}
+.paidInput button:disabled{cursor:default}
+.settlement select:disabled{color:var(--muted);background:#f7fafa}
+#balance-info{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid #d1e5e2;padding-top:12px;margin-top:14px}
+#balance-info strong{color:#065e54;margin-left:auto;font-size:14px}
+.paymentError{color:#a32e29;font-size:14px}
+@media(max-width:620px){.settlementInputs{grid-template-columns:1fr}.settlement{padding:12px}.billDialog .total{width:100%}}

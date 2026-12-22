@@ -34,6 +34,18 @@ export function createApp(store, port=0, demo=false) {
         if(path==='/access') return reply(200,{setup:!demo&&store.accounts.first(),demo})
         const user=demo?null:auth.current(key,path!=='/session' || url.searchParams.get('active')==='1')
         if(path==='/session') return reply(200,{user})
+        if(path==='/record'){
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
+          return reply(200,store.record(Number(url.searchParams.get('patient'))))
+        }
+        if(path==='/invoices'){
+          const patient=url.searchParams.get('patient')
+          return reply(200,store.invoices(patient===null?undefined:Number(patient)))
+        }
+        if(path==='/prescriptions'){
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
+          return reply(200,store.prescriptions(Number(url.searchParams.get('patient'))))
+        }
         if(path==='/state') return reply(200,store.state(url.searchParams.get('day')))
         if(path==='/accounts' && user?.role==='Administrateur') return reply(200,store.accounts.list())
         return reply(403,{error:'Accès réservé à l’administrateur.'})
@@ -43,7 +55,7 @@ export function createApp(store, port=0, demo=false) {
       req.setEncoding('utf8')
       for await(const chunk of req) {
         body+=chunk
-        if(body.length>4096) return reply(413,{})
+        if(body.length>(path==='/record'?150000:path==='/invoices'?24000:4096)) return reply(413,{error:'Formulaire trop long.'})
       }
       const data=JSON.parse(body)
       if(!data || typeof data!=='object') return reply(400,{})
@@ -58,6 +70,14 @@ export function createApp(store, port=0, demo=false) {
         return reply(200,{})
       }
       switch(path){
+        case '/record':
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
+          return reply(200,store.consult(data,demo?'Démo':user.login))
+        case '/invoices': return reply(200,store.invoice(data,demo?'Démo':user.login))
+        case '/payments': return reply(200,store.payment(data,demo?'Démo':user.login))
+        case '/prescriptions':
+          if(!demo&&user.role!=='Dentiste') return reply(403,{error:'Accès réservé aux dentistes.'})
+          return reply(200,store.prescription(data,demo?'Démo':user.login))
         case '/patients': return reply(200,{id:store.savePatient(data)})
         case '/visits': return reply(200,{id:store.book(data)})
         case '/status': store.status(data); return reply(200,{})
